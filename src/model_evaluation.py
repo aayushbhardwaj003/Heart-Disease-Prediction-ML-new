@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import joblib
@@ -49,6 +48,14 @@ def compute_specificity(cm: np.ndarray) -> float:
     return float(tn / (tn + fp)) if (tn + fp) > 0 else 0.0
 
 
+def _downsample_curve(x: np.ndarray, y: np.ndarray, max_points: int = 240) -> Tuple[List[float], List[float]]:
+    """Downsample dense curve coordinates for fast interactive Plotly rendering."""
+    if len(x) <= max_points:
+        return x.tolist(), y.tolist()
+    idx = np.linspace(0, len(x) - 1, max_points, dtype=int)
+    return x[idx].tolist(), y[idx].tolist()
+
+
 def evaluate_models_on_test(
     models: Dict[str, Pipeline] | None = None,
     cv_df: pd.DataFrame | None = None,
@@ -65,6 +72,7 @@ def evaluate_models_on_test(
 
     rows: List[Dict[str, Any]] = []
     details: Dict[str, Any] = {
+        "test_size": int(len(y_test)),
         "confusion_matrices": {},
         "classification_reports": {},
         "roc_curves": {},
@@ -101,22 +109,24 @@ def evaluate_models_on_test(
         details["classification_reports"][name] = classification_report(
             y_test,
             y_pred,
-            target_names=["No Heart Disease (0)", "Heart Disease (1)"],
+            target_names=["No CVD (0)", "Cardiovascular Disease (1)"],
             output_dict=True,
             zero_division=0,
         )
 
         fpr, tpr, _ = roc_curve(y_test, y_prob)
+        fpr_ds, tpr_ds = _downsample_curve(fpr, tpr)
         details["roc_curves"][name] = {
-            "fpr": fpr.tolist(),
-            "tpr": tpr.tolist(),
+            "fpr": fpr_ds,
+            "tpr": tpr_ds,
             "auc": roc_auc,
         }
 
         pr_prec, pr_rec, _ = precision_recall_curve(y_test, y_prob)
+        rec_ds, prec_ds = _downsample_curve(pr_rec, pr_prec)
         details["pr_curves"][name] = {
-            "precision": pr_prec.tolist(),
-            "recall": pr_rec.tolist(),
+            "precision": prec_ds,
+            "recall": rec_ds,
             "ap": pr_auc,
         }
 
@@ -162,6 +172,7 @@ def generate_evaluation_plots(
     """Save publication-ready evaluation plots to results/evaluation_plots/."""
     PLOTS_DIR.mkdir(parents=True, exist_ok=True)
     sns.set_theme(style="whitegrid")
+    n_test = details.get("test_size", 0)
 
     # 1. Confusion Matrices Grid
     model_names = list(details["confusion_matrices"].keys())
@@ -183,7 +194,7 @@ def generate_evaluation_plots(
         ax.set_ylabel("True Label")
     for ax in axes.flat[len(model_names) :]:
         ax.axis("off")
-    plt.suptitle("Confusion Matrices (Untouched Test Set, n=61)", fontsize=14, fontweight="bold")
+    plt.suptitle(f"Confusion Matrices (Untouched Test Set, n={n_test:,})", fontsize=14, fontweight="bold")
     plt.tight_layout()
     plt.savefig(PLOTS_DIR / "confusion_matrices.png", dpi=150, bbox_inches="tight")
     plt.close(fig)

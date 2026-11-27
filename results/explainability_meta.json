@@ -1,25 +1,25 @@
 {
-  "explainer_type": "KernelExplainer",
-  "base_value": 0.43934537457441597,
+  "explainer_type": "TreeExplainer",
+  "base_value": 0.5052207664413142,
   "top_rf_features": [
-    "Thalassemia",
-    "Chest Pain Type",
-    "Major Vessels Colored (CA)",
-    "ST Depression (Oldpeak)",
-    "Maximum Heart Rate Achieved"
+    "Systolic Blood Pressure",
+    "Diastolic Blood Pressure",
+    "Age",
+    "Cholesterol Level",
+    "Weight"
   ],
   "top_permutation_features": [
-    "Major Vessels Colored (CA)",
-    "Chest Pain Type",
-    "ST Depression (Oldpeak)",
-    "Thalassemia",
-    "ST Segment Slope"
+    "Systolic Blood Pressure",
+    "Cholesterol Level",
+    "Age",
+    "Diastolic Blood Pressure",
+    "Weight"
   ],
   "top_shap_features": [
-    "Thalassemia",
-    "Major Vessels Colored (CA)",
-    "Chest Pain Type",
-    "ST Segment Slope",
-    "ST Depression (Oldpeak)"
+    "Systolic Blood Pressure",
+    "Age",
+    "Cholesterol Level",
+    "Weight",
+    "Physical Activity"
   ]
 }

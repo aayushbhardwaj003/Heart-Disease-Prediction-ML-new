@@ -20,13 +20,13 @@ def main() -> None:
     print("=" * 70)
 
     trained_models, cv_df, best_model_name, metadata = train_all_models(random_state=42)
-    print("\n[1/3] 5-Fold Stratified Cross-Validation Results (Training Set, n=242):")
+    print(f"\n[1/3] 5-Fold Stratified Cross-Validation Results (Training Set, n={metadata['train_samples']:,}):")
     print(cv_df.to_string(index=False))
     print(f"\nSelected Best Model (via CV F1, Recall & ROC-AUC): {best_model_name}")
     print("Best Hyperparameters:", metadata["best_hyperparameters"][best_model_name])
 
     comparison_df, _ = evaluate_models_on_test(models=trained_models, cv_df=cv_df)
-    print("\n[2/3] Untouched Test Set Evaluation Leaderboard (n=61):")
+    print(f"\n[2/3] Untouched Test Set Evaluation Leaderboard (n={metadata['test_samples']:,}):")
     cols = ["Model", "Accuracy", "Precision", "Recall (Sensitivity)", "F1-Score", "Specificity", "ROC-AUC"]
     print(comparison_df[cols].to_string(index=False))
 

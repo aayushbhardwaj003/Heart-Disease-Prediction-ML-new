@@ -1,99 +1,103 @@
 {
+  "dataset_name": "Kaggle Cardiovascular Disease Dataset",
   "dataset_inspection": {
-    "rows": 303,
-    "columns": 14,
+    "rows": 70000,
+    "columns": 13,
     "column_names": [
+      "id",
       "age",
-      "sex",
-      "cp",
-      "trestbps",
-      "chol",
-      "fbs",
-      "restecg",
-      "thalach",
-      "exang",
-      "oldpeak",
-      "slope",
-      "ca",
-      "thal",
-      "num"
+      "gender",
+      "height",
+      "weight",
+      "ap_hi",
+      "ap_lo",
+      "cholesterol",
+      "gluc",
+      "smoke",
+      "alco",
+      "active",
+      "cardio"
     ],
     "raw_dtypes": {
-      "age": "float64",
-      "sex": "float64",
-      "cp": "float64",
-      "trestbps": "float64",
-      "chol": "float64",
-      "fbs": "float64",
-      "restecg": "float64",
-      "thalach": "float64",
-      "exang": "float64",
-      "oldpeak": "float64",
-      "slope": "float64",
-      "ca": "str",
-      "thal": "str",
-      "num": "int64"
+      "id": "int64",
+      "age": "int64",
+      "gender": "int64",
+      "height": "int64",
+      "weight": "float64",
+      "ap_hi": "int64",
+      "ap_lo": "int64",
+      "cholesterol": "int64",
+      "gluc": "int64",
+      "smoke": "int64",
+      "alco": "int64",
+      "active": "int64",
+      "cardio": "int64"
     },
-    "missing_question_marks": {
+    "missing_values": {
+      "id": 0,
       "age": 0,
-      "sex": 0,
-      "cp": 0,
-      "trestbps": 0,
-      "chol": 0,
-      "fbs": 0,
-      "restecg": 0,
-      "thalach": 0,
-      "exang": 0,
-      "oldpeak": 0,
-      "slope": 0,
-      "ca": 4,
-      "thal": 2,
-      "num": 0
+      "gender": 0,
+      "height": 0,
+      "weight": 0,
+      "ap_hi": 0,
+      "ap_lo": 0,
+      "cholesterol": 0,
+      "gluc": 0,
+      "smoke": 0,
+      "alco": 0,
+      "active": 0,
+      "cardio": 0
     },
-    "total_missing_values": 6,
+    "total_missing_values": 0,
+    "duplicate_rows_excl_id": 24,
+    "bp_outliers": 1323,
+    "body_outliers": 60,
     "raw_target_counts": {
-      "0": 164,
-      "1": 55,
-      "2": 36,
-      "3": 35,
-      "4": 13
+      "0": 35021,
+      "1": 34979
+    },
+    "cleaned_rows": 68597,
+    "cleaned_columns": 12,
+    "removed_outliers_and_dups": 1403,
+    "cleaned_target_counts": {
+      "0": 34657,
+      "1": 33940
     }
   },
-  "train_samples": 242,
-  "test_samples": 61,
-  "train_positive_count": 111,
-  "test_positive_count": 28,
+  "train_samples": 54877,
+  "test_samples": 13720,
+  "train_positive_count": 27152,
+  "test_positive_count": 6788,
   "cv_folds": 5,
   "selection_criterion": "Mean of 5-fold CV (F1-Score, Recall, ROC-AUC) on training partition",
-  "best_model_name": "K-Nearest Neighbors",
+  "best_model_name": "Decision Tree",
   "best_hyperparameters": {
     "Logistic Regression": {
-      "C": 0.5,
+      "C": 5.0,
       "solver": "lbfgs"
     },
     "Random Forest": {
-      "max_depth": 6,
+      "max_depth": 16,
       "max_features": "sqrt",
-      "min_samples_leaf": 6,
+      "min_samples_leaf": 15,
       "n_estimators": 200
     },
     "XGBoost": {
-      "learning_rate": 0.03,
-      "max_depth": 2,
-      "n_estimators": 140,
+      "learning_rate": 0.05,
+      "max_depth": 5,
+      "n_estimators": 120,
       "reg_lambda": 5.0,
-      "subsample": 0.8
+      "subsample": 0.85
     },
     "K-Nearest Neighbors": {
-      "n_neighbors": 9,
-      "p": 1,
-      "weights": "distance"
+      "n_neighbors": 35,
+      "p": 2,
+      "weights": "uniform"
     },
     "Decision Tree": {
       "criterion": "entropy",
-      "max_depth": 3,
-      "min_samples_leaf": 4,
-      "min_samples_split": 4
+      "max_depth": 7,
+      "min_samples_leaf": 50
     }
   },
   "model_files": {

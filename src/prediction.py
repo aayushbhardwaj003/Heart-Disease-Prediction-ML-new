@@ -66,7 +66,7 @@ def predict_patient_risk(
     pipeline: Pipeline | None = None,
     X_train: pd.DataFrame | None = None,
 ) -> Dict[str, Any]:
-    """Validate 13 clinical inputs, run inference via the saved pipeline, and explain."""
+    """Validate 11 clinical inputs, run inference via the saved pipeline, and explain."""
     df_input, errors = validate_patient_input(raw_inputs)
     if errors:
         return {"valid": False, "errors": errors}

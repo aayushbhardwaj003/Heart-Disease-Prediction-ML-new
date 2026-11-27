@@ -23,11 +23,20 @@ from src.preprocessing import ENCODED_FEATURE_LABELS
 
 
 def _map_encoded_to_base_feature(encoded_name: str) -> str:
-    """Map an encoded column name (e.g. 'cp_4.0') back to its base clinical feature."""
+    """Map an encoded column name back to its base clinical feature."""
     if encoded_name in FEATURE_COLUMNS:
         return encoded_name
-    prefix = encoded_name.split("_")[0]
-    return prefix if prefix in FEATURE_COLUMNS else encoded_name
+    for col in sorted(FEATURE_COLUMNS, key=len, reverse=True):
+        if encoded_name == col or encoded_name.startswith(col + "_"):
+            return col
+    return encoded_name
+
+
+def _readable_encoded_name(encoded_name: str) -> str:
+    if encoded_name in ENCODED_FEATURE_LABELS:
+        return ENCODED_FEATURE_LABELS[encoded_name]
+    base = _map_encoded_to_base_feature(encoded_name)
+    return ENCODED_FEATURE_LABELS.get(base, encoded_name)
 
 
 def _extract_positive_class_shap(raw_shap: Any) -> Tuple[np.ndarray, float]:
@@ -63,10 +72,32 @@ def _build_shap_explainer(classifier: Any, X_background: np.ndarray) -> Tuple[An
     return shap.KernelExplainer(lambda x: classifier.predict_proba(x)[:, 1], bg), "KernelExplainer"
 
 
+_EXPLAINER_CACHE: Dict[int, Tuple[Any, str, List[str]]] = {}
+
+
+def _get_or_build_explainer(
+    pipeline: Pipeline,
+    X_train: pd.DataFrame,
+) -> Tuple[Any, str, List[str]]:
+    """Cache the fitted SHAP explainer per pipeline instance."""
+    key = id(pipeline)
+    if key in _EXPLAINER_CACHE:
+        return _EXPLAINER_CACHE[key]
+
+    preprocessor = pipeline.named_steps["preprocessor"]
+    classifier = pipeline.named_steps["classifier"]
+    X_bg_df = X_train.sample(n=min(1000, len(X_train)), random_state=42)
+    X_train_trans = np.asarray(preprocessor.transform(X_bg_df), dtype=float)
+    encoded_names = list(preprocessor.get_feature_names_out())
+    explainer, explainer_type = _build_shap_explainer(classifier, X_train_trans)
+    _EXPLAINER_CACHE[key] = (explainer, explainer_type, encoded_names)
+    return explainer, explainer_type, encoded_names
+
+
 def compute_random_forest_importance(
     rf_pipeline: Pipeline | None = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
-    """Extract Random Forest Gini importance at both encoded and 13-feature levels."""
+    """Extract Random Forest Gini importance at both encoded and 11-feature levels."""
     if rf_pipeline is None:
         rf_pipeline = joblib.load(MODELS_DIR / "random_forest.pkl")
 
@@ -78,7 +109,7 @@ def compute_random_forest_importance(
     encoded_df = pd.DataFrame(
         {
             "Encoded_Feature": encoded_names,
-            "Label": [ENCODED_FEATURE_LABELS.get(n, n) for n in encoded_names],
+            "Label": [_readable_encoded_name(n) for n in encoded_names],
             "Base_Feature": [_map_encoded_to_base_feature(n) for n in encoded_names],
             "Importance": importances,
         }
@@ -98,16 +129,21 @@ def compute_random_forest_importance(
 
 def compute_permutation_importance_df(
     pipeline: Pipeline,
-    X_test: pd.DataFrame,
-    y_test: pd.Series,
-    n_repeats: int = 25,
+    X_eval: pd.DataFrame,
+    y_eval: pd.Series,
+    n_repeats: int = 12,
     random_state: int = 42,
 ) -> pd.DataFrame:
-    """Compute ROC-AUC permutation importance across the 13 original clinical features."""
+    """Compute ROC-AUC permutation importance across the 11 original clinical features."""
+    if len(X_eval) > 3000:
+        sample_idx = X_eval.sample(n=3000, random_state=random_state).index
+        X_eval = X_eval.loc[sample_idx]
+        y_eval = y_eval.loc[sample_idx]
+
     perm = permutation_importance(
         pipeline,
-        X_test,
-        y_test,
+        X_eval,
+        y_eval,
         n_repeats=n_repeats,
         random_state=random_state,
         scoring="roc_auc",
@@ -115,8 +151,8 @@ def compute_permutation_importance_df(
     )
     df_perm = pd.DataFrame(
         {
-            "Feature": list(X_test.columns),
-            "Label": [FEATURE_METADATA[c]["label"] for c in X_test.columns],
+            "Feature": list(X_eval.columns),
+            "Label": [FEATURE_METADATA[c]["label"] for c in X_eval.columns],
             "Importance_Mean": perm.importances_mean,
             "Importance_Std": perm.importances_std,
         }
@@ -128,18 +164,18 @@ def compute_global_shap(
     pipeline: Pipeline,
     X_train: pd.DataFrame,
     X_eval: pd.DataFrame,
+    max_eval_samples: int = 1200,
 ) -> Dict[str, Any]:
-    """Compute global SHAP values for the positive class on X_eval."""
+    """Compute global SHAP values for the positive class on a representative test sample."""
+    if len(X_eval) > max_eval_samples:
+        X_eval = X_eval.sample(n=max_eval_samples, random_state=42)
+
     preprocessor = pipeline.named_steps["preprocessor"]
-    classifier = pipeline.named_steps["classifier"]
-
-    X_train_trans = np.asarray(preprocessor.transform(X_train), dtype=float)
     X_eval_trans = np.asarray(preprocessor.transform(X_eval), dtype=float)
-    encoded_names = list(preprocessor.get_feature_names_out())
+    explainer, explainer_type, encoded_names = _get_or_build_explainer(pipeline, X_train)
 
-    explainer, explainer_type = _build_shap_explainer(classifier, X_train_trans)
     if explainer_type == "KernelExplainer":
-        raw_shap = explainer.shap_values(X_eval_trans, nsamples=100)
+        raw_shap = explainer.shap_values(X_eval_trans, nsamples=80, silent=True)
         base_value = float(np.asarray(explainer.expected_value).ravel()[0])
         shap_matrix, _ = _extract_positive_class_shap(raw_shap)
     else:
@@ -150,13 +186,12 @@ def compute_global_shap(
     encoded_shap_df = pd.DataFrame(
         {
             "Encoded_Feature": encoded_names,
-            "Label": [ENCODED_FEATURE_LABELS.get(n, n) for n in encoded_names],
+            "Label": [_readable_encoded_name(n) for n in encoded_names],
             "Base_Feature": [_map_encoded_to_base_feature(n) for n in encoded_names],
             "Mean_Abs_SHAP": mean_abs,
         }
     ).sort_values("Mean_Abs_SHAP", ascending=False).reset_index(drop=True)
 
-    # Aggregate sample-level SHAP values per clinical feature
     clinical_shap = np.zeros((shap_matrix.shape[0], len(FEATURE_COLUMNS)), dtype=float)
     col_to_idx = {col: idx for idx, col in enumerate(FEATURE_COLUMNS)}
     for j, enc_name in enumerate(encoded_names):
@@ -176,34 +211,13 @@ def compute_global_shap(
         "explainer_type": explainer_type,
         "base_value": base_value,
         "encoded_names": encoded_names,
-        "readable_encoded_names": [ENCODED_FEATURE_LABELS.get(n, n) for n in encoded_names],
+        "readable_encoded_names": [_readable_encoded_name(n) for n in encoded_names],
         "shap_matrix": shap_matrix,
         "X_eval_trans": X_eval_trans,
         "encoded_shap_df": encoded_shap_df,
         "clinical_shap_df": clinical_shap_df,
         "clinical_shap_matrix": clinical_shap,
     }
-
-
-_EXPLAINER_CACHE: Dict[int, Tuple[Any, str, List[str]]] = {}
-
-
-def _get_or_build_explainer(
-    pipeline: Pipeline,
-    X_train: pd.DataFrame,
-) -> Tuple[Any, str, List[str]]:
-    """Cache the fitted SHAP explainer per pipeline instance to avoid repeated kmeans."""
-    key = id(pipeline)
-    if key in _EXPLAINER_CACHE:
-        return _EXPLAINER_CACHE[key]
-
-    preprocessor = pipeline.named_steps["preprocessor"]
-    classifier = pipeline.named_steps["classifier"]
-    X_train_trans = np.asarray(preprocessor.transform(X_train), dtype=float)
-    encoded_names = list(preprocessor.get_feature_names_out())
-    explainer, explainer_type = _build_shap_explainer(classifier, X_train_trans)
-    _EXPLAINER_CACHE[key] = (explainer, explainer_type, encoded_names)
-    return explainer, explainer_type, encoded_names
 
 
 def explain_single_patient(
@@ -266,7 +280,7 @@ def generate_explainability_artifacts(best_pipeline: Pipeline | None = None) -> 
     X_test = test_df.drop(columns=[TARGET_COLUMN])
     y_test = test_df[TARGET_COLUMN].astype("int64")
 
-    rf_encoded_df, rf_clinical_df = compute_random_forest_importance()
+    _, rf_clinical_df = compute_random_forest_importance()
     perm_df = compute_permutation_importance_df(best_pipeline, X_test, y_test)
     shap_res = compute_global_shap(best_pipeline, X_train, X_test)
 
@@ -280,18 +294,16 @@ def generate_explainability_artifacts(best_pipeline: Pipeline | None = None) -> 
 
     sns.set_theme(style="whitegrid")
 
-    # 1. Random Forest Feature Importance Plot
-    fig, ax = plt.subplots(figsize=(9.5, 6))
+    fig, ax = plt.subplots(figsize=(9.5, 5.5))
     rf_sorted = rf_clinical_df.sort_values("Importance", ascending=True)
     ax.barh(rf_sorted["Label"], rf_sorted["Importance"], color="#1D4ED8")
-    ax.set_title("Random Forest Feature Importance (13 Clinical Indicators)")
+    ax.set_title("Random Forest Feature Importance (11 Clinical & Lifestyle Indicators)")
     ax.set_xlabel("Relative Gini Importance")
     plt.tight_layout()
     plt.savefig(PLOTS_DIR / "rf_feature_importance.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
-    # 2. Permutation Feature Importance Plot
-    fig, ax = plt.subplots(figsize=(9.5, 6))
+    fig, ax = plt.subplots(figsize=(9.5, 5.5))
     perm_sorted = perm_df.sort_values("Importance_Mean", ascending=True)
     ax.barh(
         perm_sorted["Label"],
@@ -302,14 +314,13 @@ def generate_explainability_artifacts(best_pipeline: Pipeline | None = None) -> 
         capsize=3,
     )
     ax.axvline(0, color="gray", linestyle="--", linewidth=1)
-    ax.set_title("Permutation Feature Importance on Test Set (ROC-AUC Drop)")
+    ax.set_title("Permutation Feature Importance on Test Sample (ROC-AUC Drop)")
     ax.set_xlabel("Mean ROC-AUC Decrease When Shuffled")
     plt.tight_layout()
     plt.savefig(PLOTS_DIR / "permutation_importance.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
-    # 3. SHAP Summary Beeswarm Plot
-    fig = plt.figure(figsize=(10, 7))
+    fig = plt.figure(figsize=(10, 6.5))
     shap.summary_plot(
         shap_res["shap_matrix"],
         shap_res["X_eval_trans"],
@@ -317,7 +328,7 @@ def generate_explainability_artifacts(best_pipeline: Pipeline | None = None) -> 
         max_display=15,
         show=False,
     )
-    plt.title(f"SHAP Summary Plot ({shap_res['explainer_type']} — Test Set)", fontsize=12, fontweight="bold")
+    plt.title(f"SHAP Summary Plot ({shap_res['explainer_type']} — Test Sample)", fontsize=12, fontweight="bold")
     plt.tight_layout()
     plt.savefig(PLOTS_DIR / "shap_summary.png", dpi=150, bbox_inches="tight")
     plt.close(fig)

@@ -1,23 +1,16 @@
 Encoded_Feature,Label,Base_Feature,Mean_Abs_SHAP
-ca,Major Vessels Colored (ca),ca,0.09222334127871595
-thal_3.0,Thalassemia: Normal,thal,0.05799509651254374
-thal_7.0,Thalassemia: Reversible Defect,thal,0.04767360035810477
-cp_4.0,Chest Pain: Asymptomatic,cp,0.04027797057770834
-oldpeak,ST Depression (Oldpeak),oldpeak,0.03591532034655074
-thalach,Max Heart Rate (bpm),thalach,0.031933601098139315
-sex,"Sex (1 = Male, 0 = Female)",sex,0.02599457570970478
-exang,Exercise-Induced Angina,exang,0.023999180224150665
-cp_3.0,Chest Pain: Non-anginal Pain,cp,0.018377902678769445
-age,Age (years),age,0.018193018629933305
-slope_2.0,ST Slope: Flat,slope,0.01700908270096472
-slope_1.0,ST Slope: Upsloping,slope,0.016897221608001042
-chol,Serum Cholesterol (mg/dl),chol,0.011770654280256082
-restecg_0.0,Resting ECG: Normal,restecg,0.011231138936657637
-restecg_2.0,Resting ECG: LV Hypertrophy,restecg,0.011002997499635231
-trestbps,Resting Blood Pressure (mm Hg),trestbps,0.009437901222976103
-cp_2.0,Chest Pain: Atypical Angina,cp,0.007535692160180218
-slope_3.0,ST Slope: Downsloping,slope,0.003549487991585902
-cp_1.0,Chest Pain: Typical Angina,cp,0.002442626562260246
-thal_6.0,Thalassemia: Fixed Defect,thal,0.0007586904743018473
-fbs,Fasting Blood Sugar > 120 mg/dl,fbs,0.0004302034942501524
-restecg_1.0,Resting ECG: ST-T Abnormality,restecg,0.00028355083026884584
+ap_hi,Systolic BP (mm Hg),ap_hi,0.1933385280108673
+age_years,Age (years),age_years,0.05653759892673251
+cholesterol_3.0,Cholesterol: Well Above Normal,cholesterol,0.03825212312631713
+weight,Weight (kg),weight,0.017285777263120194
+active_1.0,Physical Activity (Active = 1),active,0.008672869760449104
+gluc_3.0,Glucose: Well Above Normal,gluc,0.006033057144886144
+ap_lo,Diastolic BP (mm Hg),ap_lo,0.005512141845028004
+cholesterol_1.0,Cholesterol: Normal,cholesterol,0.005281190740546908
+smoke_1.0,Smoking Status (Yes = 1),smoke,0.0025549621776605504
+gender_2.0,"Gender (Male = 1, Female = 0)",gender,0.002123211374521097
+height,Height (cm),height,0.0019478178381810514
+gluc_1.0,Glucose: Normal,gluc,0.0017065369029893743
+alco_1.0,Alcohol Intake (Yes = 1),alco,0.0003450534828028409
+cholesterol_2.0,Cholesterol: Above Normal,cholesterol,0.0
+gluc_2.0,Glucose: Above Normal,gluc,0.0

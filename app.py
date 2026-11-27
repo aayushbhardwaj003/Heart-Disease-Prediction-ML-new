@@ -1,4 +1,4 @@
-"""CardioGuard AI — Heart Health Prediction System (Production SaaS Dashboard)."""
+"""CardioGuard AI — Heart Health Prediction System (Kaggle Cardiovascular Edition)."""
 
 from __future__ import annotations
 
@@ -37,7 +37,6 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Consistent Brand Color Palette
 BRAND_NAVY = "#0B2545"
 BRAND_BLUE = "#1D4ED8"
 BRAND_SKY = "#0284C7"
@@ -49,7 +48,6 @@ BLUE_BAR_SCALE = [[0.0, "#60A5FA"], [0.5, "#1D4ED8"], [1.0, "#0B2545"]]
 TEAL_BAR_SCALE = [[0.0, "#2DD4BF"], [0.5, "#0D9488"], [1.0, "#115E59"]]
 SKY_BAR_SCALE = [[0.0, "#38BDF8"], [0.5, "#0284C7"], [1.0, "#0C4A6E"]]
 
-# Clean Inline SVG Icons (18px) for SaaS KPI Cards & Branding
 SVG_ICONS: Dict[str, str] = {
     "pulse": '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
     "database": '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>',
@@ -81,6 +79,11 @@ def get_datasets():
     train_df = pd.read_csv(PROCESSED_DATA_DIR / "train_split.csv")
     test_df = pd.read_csv(PROCESSED_DATA_DIR / "test_split.csv")
     return df_raw, raw_info, df_clean, train_df, test_df
+
+
+@st.cache_data
+def get_eda_sample(df_clean: pd.DataFrame, n: int = 12000) -> pd.DataFrame:
+    return df_clean.sample(n=min(n, len(df_clean)), random_state=42)
 
 
 @st.cache_data
@@ -117,10 +120,11 @@ def get_best_model():
 
 @st.cache_data
 def get_cohort_medians(df_clean: pd.DataFrame) -> Dict[str, list]:
-    bench_cols = ["age", "trestbps", "chol", "thalach"]
-    scales = [1.0, 1.0, 0.5, 1.0]
-    healthy_med = [float(df_clean.loc[df_clean[TARGET_COLUMN] == 0, c].median() * s) for c, s in zip(bench_cols, scales)]
-    disease_med = [float(df_clean.loc[df_clean[TARGET_COLUMN] == 1, c].median() * s) for c, s in zip(bench_cols, scales)]
+    df_m = df_clean[["age_years", "height", "weight", "ap_hi", "ap_lo", TARGET_COLUMN]].copy()
+    df_m["bmi"] = df_m["weight"] / ((df_m["height"] / 100.0) ** 2)
+    cols = ["age_years", "bmi", "ap_hi", "ap_lo"]
+    healthy_med = [float(df_m.loc[df_m[TARGET_COLUMN] == 0, c].median()) for c in cols]
+    disease_med = [float(df_m.loc[df_m[TARGET_COLUMN] == 1, c].median()) for c in cols]
     return {"healthy": healthy_med, "disease": disease_med}
 
 
@@ -184,10 +188,11 @@ def render_medical_disclaimer() -> None:
     st.markdown(
         """
         <div class="cg-disclaimer">
-            <strong>Medical Disclaimer:</strong> CardioGuard AI is built strictly for educational
-            and academic demonstration on the historical UCI Cleveland Heart Disease dataset
-            (<em>n</em> = 303). Outputs reflect statistical patterns in that cohort, are <strong>not</strong>
-            clinically validated, and must never replace professional medical evaluation or diagnosis.
+            <strong>Medical Disclaimer:</strong> CardioGuard AI is developed strictly for educational
+            and academic demonstration on the public Kaggle Cardiovascular Disease dataset
+            (<em>n</em> = 70,000 raw; 68,597 cleaned). Predictions reflect statistical patterns in that
+            cohort, are <strong>not</strong> clinically validated, and must never replace professional
+            medical diagnosis or clinical judgment.
         </div>
         """,
         unsafe_allow_html=True,
@@ -199,13 +204,13 @@ def apply_chart_theme(fig: go.Figure, height: int = 400) -> go.Figure:
         template="plotly_white",
         height=height,
         margin=dict(l=20, r=24, t=72, b=32),
-        font=dict(family="Inter, Segoe UI, sans-serif", color=BRAND_NAVY, size=12),
+        font=dict(family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif", color=BRAND_NAVY, size=12),
         title=dict(
             x=0.01,
             y=0.96,
             xanchor="left",
             yanchor="top",
-            font=dict(family="Plus Jakarta Sans, Inter, sans-serif", size=15, color=BRAND_NAVY),
+            font=dict(family="Segoe UI, -apple-system, BlinkMacSystemFont, sans-serif", size=15, color=BRAND_NAVY),
         ),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#F8FBFF",
@@ -235,7 +240,7 @@ def apply_chart_theme(fig: go.Figure, height: int = 400) -> go.Figure:
 
 
 def render_chart(fig: go.Figure, height: int = 400) -> None:
-    """Render Plotly chart with explicit light-theme styling (unaffected by OS dark mode)."""
+    """Render Plotly chart with explicit light-theme styling."""
     st.plotly_chart(
         apply_chart_theme(fig, height=height),
         theme=None,
@@ -244,7 +249,7 @@ def render_chart(fig: go.Figure, height: int = 400) -> None:
     )
 
 
-def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
+def render_home_page(raw_info: Dict[str, Any], df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
     comp_df = artifacts["comp_df"]
     train_meta = artifacts["train_meta"]
     shap_clin = artifacts["shap_clin"]
@@ -255,13 +260,12 @@ def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
     st.markdown(
         f"""
         <div class="cg-hero">
-            <div class="cg-hero-badge">{SVG_ICONS['pulse']} &nbsp; CardioGuard AI • Clinical ML Platform</div>
-            <h1 class="cg-hero-title">Heart Health Prediction & Explainable Analytics</h1>
+            <div class="cg-hero-badge">{SVG_ICONS['pulse']} &nbsp; CardioGuard AI • Large-Scale Clinical ML</div>
+            <h1 class="cg-hero-title">Cardiovascular Disease Prediction & Explainable Analytics</h1>
             <p class="cg-hero-subtitle">
-                End-to-end clinical decision-support demonstration trained on the official UCI Cleveland
-                Heart Disease database (<strong>{len(df_clean)} patient records</strong>,
-                <strong>{len(FEATURE_COLUMNS)} clinical indicators</strong>), combining leak-free preprocessing,
-                five tuned algorithms, and patient-level SHAP interpretability.
+                End-to-end Machine Learning platform trained on the <strong>{raw_info['rows']:,}-record</strong>
+                Kaggle Cardiovascular Disease dataset (<strong>{len(df_clean):,}</strong> cleaned medical examination records,
+                <strong>{len(FEATURE_COLUMNS)}</strong> clinical & lifestyle features) across five tuned algorithms with SHAP explainability.
             </p>
         </div>
         """,
@@ -270,11 +274,11 @@ def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
 
     c1, c2, c3, c4, c5 = st.columns(5)
     c1.markdown(
-        render_kpi_card("Patient Cohort", f"{len(df_clean)}", "UCI Cleveland Only", "database"),
+        render_kpi_card("Patient Cohort", f"{len(df_clean):,}", f"From {raw_info['rows']:,} raw records", "database"),
         unsafe_allow_html=True,
     )
     c2.markdown(
-        render_kpi_card("Clinical Features", f"{len(FEATURE_COLUMNS)}", "22 Encoded Signals", "sliders"),
+        render_kpi_card("Clinical Features", f"{len(FEATURE_COLUMNS)}", "Vitals, Labs & Lifestyle", "sliders"),
         unsafe_allow_html=True,
     )
     c3.markdown(
@@ -289,7 +293,7 @@ def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
         render_kpi_card(
             "Test ROC-AUC",
             f"{best_row['ROC-AUC']:.3f}",
-            f"Acc {best_row['Accuracy']*100:.1f}% • Rec {best_row['Recall (Sensitivity)']*100:.1f}%",
+            f"Acc {best_row['Accuracy']*100:.1f}% • F1 {best_row['F1-Score']:.3f}",
             "activity",
         ),
         unsafe_allow_html=True,
@@ -297,7 +301,7 @@ def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
 
     render_section_header(
         "Cohort Balance & Primary Clinical Drivers",
-        "Class distribution across the 303-patient Cleveland cohort and top global SHAP predictors.",
+        f"Class balance across {len(df_clean):,} cleaned patient records and top global SHAP predictors.",
     )
 
     col_left, col_right = st.columns([1, 1.35])
@@ -305,7 +309,7 @@ def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
         target_counts = df_clean[TARGET_COLUMN].value_counts().sort_index()
         dist_df = pd.DataFrame(
             {
-                "Status": ["No Heart Disease (0)", "Heart Disease Present (1)"],
+                "Status": ["No CVD (0)", "Cardiovascular Disease (1)"],
                 "Patients": [int(target_counts.get(0, 0)), int(target_counts.get(1, 0))],
             }
         )
@@ -316,10 +320,10 @@ def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
             hole=0.60,
             color="Status",
             color_discrete_map={
-                "No Heart Disease (0)": BRAND_BLUE,
-                "Heart Disease Present (1)": BRAND_ROSE,
+                "No CVD (0)": BRAND_BLUE,
+                "Cardiovascular Disease (1)": BRAND_ROSE,
             },
-            title="Target Class Distribution (n = 303)",
+            title=f"Target Class Distribution (n = {len(df_clean):,})",
         )
         fig_pie.update_traces(
             textinfo="percent+value",
@@ -327,16 +331,16 @@ def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
             marker=dict(line=dict(color="#FFFFFF", width=2)),
         )
         fig_pie.add_annotation(
-            text=f"<b>{len(df_clean)}</b><br>Patients",
+            text=f"<b>{len(df_clean):,}</b><br>Patients",
             x=0.5,
             y=0.5,
             showarrow=False,
-            font=dict(size=15, color=BRAND_NAVY),
+            font=dict(size=14, color=BRAND_NAVY),
         )
         render_chart(fig_pie, height=390)
 
     with col_right:
-        top_shap = shap_clin.head(10).sort_values("Mean_Abs_SHAP", ascending=True)
+        top_shap = shap_clin.head(11).sort_values("Mean_Abs_SHAP", ascending=True)
         fig_imp = px.bar(
             top_shap,
             x="Mean_Abs_SHAP",
@@ -344,7 +348,7 @@ def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
             orientation="h",
             color="Mean_Abs_SHAP",
             color_continuous_scale=BLUE_BAR_SCALE,
-            title=f"Top 10 Clinical Indicators Driving {best_name} (Global SHAP)",
+            title=f"Clinical Indicators Driving {best_name} (Global SHAP)",
             labels={"Mean_Abs_SHAP": "Mean |SHAP Impact|", "Label": ""},
         )
         fig_imp.update_layout(coloraxis_showscale=False)
@@ -352,7 +356,7 @@ def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
 
     render_section_header(
         "Cross-Model Benchmark Snapshot",
-        "Untouched 20% test set (n = 61) performance across all five tuned classification pipelines.",
+        f"Untouched 20% test set (n = {train_meta['test_samples']:,}) performance across all five tuned algorithms.",
     )
     melt_df = comp_df.melt(
         id_vars="Model",
@@ -369,18 +373,18 @@ def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
         color_discrete_sequence=[BRAND_NAVY, BRAND_BLUE, BRAND_SKY, BRAND_TEAL],
         title="Test Set Performance Comparison Across Five Algorithms",
     )
-    fig_snap.update_yaxes(range=[0, 1.08])
+    fig_snap.update_yaxes(range=[0, 1.05])
     render_chart(fig_snap, height=390)
 
     p1, p2, p3 = st.columns(3)
     with p1:
         st.markdown(
-            """
+            f"""
             <div class="cg-card cg-card-accent-blue">
-                <div class="cg-card-title">1. Zero-Leakage Preprocessing</div>
+                <div class="cg-card-title">1. Outlier Audit & Zero Leakage</div>
                 <p style="margin:0; font-size:0.9rem; color:#475569;">
-                    Stratified 80:20 splitting occurs prior to median/mode imputation, feature scaling,
-                    and one-hot encoding inside scikit-learn <code>Pipeline</code> objects.
+                    Removed {raw_info['rows'] - len(df_clean):,} duplicate and implausible BP/body entries from
+                    70,000 raw records, then fitted scaling & encoding strictly on {train_meta['train_samples']:,} training rows.
                 </p>
             </div>
             """,
@@ -406,7 +410,7 @@ def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
                 <div class="cg-card-title">3. Transparent Clinical XAI</div>
                 <p style="margin:0; font-size:0.9rem; color:#475569;">
                     Every individual risk prediction includes per-feature SHAP contributions and cohort
-                    vital-sign benchmarks understandable to non-technical stakeholders.
+                    vital-sign benchmarks understandable to non-technical users.
                 </p>
             </div>
             """,
@@ -419,55 +423,54 @@ def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
 @st.fragment
 def _record_browser_fragment(df_clean: pd.DataFrame) -> None:
     f1, f2, f3, f4 = st.columns(4)
-    target_filter = f1.selectbox("Diagnosis Class", ["All", "No Heart Disease (0)", "Heart Disease (1)"])
-    sex_filter = f2.selectbox("Biological Sex", ["All", "Male (1)", "Female (0)"])
-    cp_filter = f3.selectbox(
-        "Chest Pain Type",
-        ["All", "Typical Angina (1)", "Atypical Angina (2)", "Non-anginal (3)", "Asymptomatic (4)"],
+    target_filter = f1.selectbox("Diagnosis Class", ["All", "No CVD (0)", "Cardiovascular Disease (1)"])
+    gender_filter = f2.selectbox("Gender", ["All", "Female (1)", "Male (2)"])
+    chol_filter = f3.selectbox(
+        "Cholesterol Tier",
+        ["All", "Normal (1)", "Above Normal (2)", "Well Above Normal (3)"],
     )
-    age_range = f4.slider("Age Bracket (years)", int(df_clean["age"].min()), int(df_clean["age"].max()), (29, 77))
-    search_query = st.text_input("Quick Search Across Records", "", placeholder="Filter by any numeric value or pattern (e.g. 233, 63, 7.0)...")
+    age_range = f4.slider("Age Bracket (years)", int(df_clean["age_years"].min()), int(df_clean["age_years"].max()), (29, 65))
+    search_query = st.text_input("Quick Search Across Filtered Records", "", placeholder="Filter by BP, weight, height, age (e.g. 140, 82, 58)...")
 
-    filtered = df_clean.copy()
-    if target_filter == "No Heart Disease (0)":
-        filtered = filtered[filtered[TARGET_COLUMN] == 0]
-    elif target_filter == "Heart Disease (1)":
-        filtered = filtered[filtered[TARGET_COLUMN] == 1]
+    filtered = df_clean
+    mask = pd.Series(True, index=filtered.index)
 
-    if sex_filter == "Male (1)":
-        filtered = filtered[filtered["sex"] == 1.0]
-    elif sex_filter == "Female (0)":
-        filtered = filtered[filtered["sex"] == 0.0]
+    if target_filter == "No CVD (0)":
+        mask &= filtered[TARGET_COLUMN] == 0
+    elif target_filter == "Cardiovascular Disease (1)":
+        mask &= filtered[TARGET_COLUMN] == 1
 
-    cp_lookup = {
-        "Typical Angina (1)": 1.0,
-        "Atypical Angina (2)": 2.0,
-        "Non-anginal (3)": 3.0,
-        "Asymptomatic (4)": 4.0,
-    }
-    if cp_filter in cp_lookup:
-        filtered = filtered[filtered["cp"] == cp_lookup[cp_filter]]
+    if gender_filter == "Female (1)":
+        mask &= filtered["gender"] == 1.0
+    elif gender_filter == "Male (2)":
+        mask &= filtered["gender"] == 2.0
 
-    filtered = filtered[(filtered["age"] >= age_range[0]) & (filtered["age"] <= age_range[1])]
+    chol_lookup = {"Normal (1)": 1.0, "Above Normal (2)": 2.0, "Well Above Normal (3)": 3.0}
+    if chol_filter in chol_lookup:
+        mask &= filtered["cholesterol"] == chol_lookup[chol_filter]
+
+    mask &= (filtered["age_years"] >= age_range[0]) & (filtered["age_years"] <= age_range[1])
+    filtered = filtered.loc[mask]
+
     if search_query.strip():
-        mask = filtered.astype(str).apply(
-            lambda r: r.str.contains(search_query.strip(), case=False, na=False).any(), axis=1
-        )
-        filtered = filtered[mask]
+        q = search_query.strip()
+        sub = filtered.head(5000)
+        str_mask = sub.astype(str).apply(lambda r: r.str.contains(q, case=False, na=False).any(), axis=1)
+        filtered = sub.loc[str_mask]
 
-    st.caption(f"Displaying **{len(filtered)}** of **{len(df_clean)}** Cleveland patient records")
-    st.dataframe(filtered, width="stretch", height=390)
+    st.caption(f"Matched **{len(filtered):,}** of **{len(df_clean):,}** records (showing top 500 rows for fast rendering)")
+    st.dataframe(filtered.head(500), width="stretch", height=390)
 
 
 @st.fragment
-def _feature_dist_fragment(df_clean: pd.DataFrame) -> None:
+def _feature_dist_fragment(df_sample: pd.DataFrame) -> None:
     selected_feat = st.selectbox(
         "Select Clinical Feature",
         FEATURE_COLUMNS,
         format_func=lambda c: f"{FEATURE_METADATA[c]['label']} ({c})",
     )
-    df_viz = df_clean[[selected_feat, TARGET_COLUMN]].copy()
-    df_viz["Diagnosis"] = df_viz[TARGET_COLUMN].map({0: "No Disease (0)", 1: "Heart Disease (1)"})
+    df_viz = df_sample[[selected_feat, TARGET_COLUMN]].copy()
+    df_viz["Diagnosis"] = df_viz[TARGET_COLUMN].map({0: "No CVD (0)", 1: "CVD Present (1)"})
     if FEATURE_METADATA[selected_feat]["kind"] == "numerical":
         fig_dist = px.histogram(
             df_viz,
@@ -476,8 +479,8 @@ def _feature_dist_fragment(df_clean: pd.DataFrame) -> None:
             marginal="box",
             barmode="overlay",
             opacity=0.72,
-            color_discrete_map={"No Disease (0)": BRAND_BLUE, "Heart Disease (1)": BRAND_ROSE},
-            title=f"{FEATURE_METADATA[selected_feat]['label']} Distribution by Target",
+            color_discrete_map={"No CVD (0)": BRAND_BLUE, "CVD Present (1)": BRAND_ROSE},
+            title=f"{FEATURE_METADATA[selected_feat]['label']} Distribution (12k Sample)",
         )
     else:
         choices = FEATURE_METADATA[selected_feat].get("choices", {})
@@ -487,30 +490,31 @@ def _feature_dist_fragment(df_clean: pd.DataFrame) -> None:
             x="Category",
             color="Diagnosis",
             barmode="group",
-            color_discrete_map={"No Disease (0)": BRAND_BLUE, "Heart Disease (1)": BRAND_ROSE},
-            title=f"{FEATURE_METADATA[selected_feat]['label']} Breakdown by Target",
+            color_discrete_map={"No CVD (0)": BRAND_BLUE, "CVD Present (1)": BRAND_ROSE},
+            title=f"{FEATURE_METADATA[selected_feat]['label']} Breakdown (12k Sample)",
         )
     render_chart(fig_dist, height=440)
 
 
 def render_dataset_explorer(df_raw: pd.DataFrame, raw_info: Dict[str, Any], df_clean: pd.DataFrame) -> None:
     render_page_header(
-        "DATA INTELLIGENCE • UCI CLEVELAND DATABASE",
+        "DATA INTELLIGENCE • KAGGLE CARDIOVASCULAR DATASET",
         "Dataset Explorer & Clinical Cohort Analytics",
-        "Inspect raw records, '?' missing-value handling, summary statistics, feature distributions, and correlations.",
-        f"{raw_info['rows']} Records • {len(FEATURE_COLUMNS)} Features",
+        "Inspect 70,000 raw examination records, outlier cleaning, descriptive statistics, and clinical correlations.",
+        f"{len(df_clean):,} Clean Records • {len(FEATURE_COLUMNS)} Features",
     )
 
+    removed = len(df_raw) - len(df_clean)
     c1, c2, c3, c4 = st.columns(4)
-    c1.markdown(render_kpi_card("Raw Dimensions", f"{raw_info['rows']} × {raw_info['columns']}", "13 features + num target", "database"), unsafe_allow_html=True)
-    c2.markdown(render_kpi_card("Missing ('?') Tokens", f"{raw_info['total_missing_values']}", "ca (4) & thal (2)", "sliders"), unsafe_allow_html=True)
-    c3.markdown(render_kpi_card("No Disease (Class 0)", f"{int((df_clean[TARGET_COLUMN]==0).sum())}", "54.1% negative class", "shield"), unsafe_allow_html=True)
-    c4.markdown(render_kpi_card("Heart Disease (Class 1)", f"{int((df_clean[TARGET_COLUMN]==1).sum())}", "45.9% (num ∈ 1..4)", "pulse"), unsafe_allow_html=True)
+    c1.markdown(render_kpi_card("Raw Dimensions", f"{raw_info['rows']:,} × {raw_info['columns']}", "cardio_train.csv", "database"), unsafe_allow_html=True)
+    c2.markdown(render_kpi_card("Outliers & Dups Removed", f"{removed:,}", f"{removed/raw_info['rows']*100:.2f}% filtered out", "sliders"), unsafe_allow_html=True)
+    c3.markdown(render_kpi_card("No CVD (Class 0)", f"{int((df_clean[TARGET_COLUMN]==0).sum()):,}", f"{(df_clean[TARGET_COLUMN]==0).mean()*100:.1f}% negative", "shield"), unsafe_allow_html=True)
+    c4.markdown(render_kpi_card("CVD Present (Class 1)", f"{int((df_clean[TARGET_COLUMN]==1).sum()):,}", f"{(df_clean[TARGET_COLUMN]==1).mean()*100:.1f}% positive", "pulse"), unsafe_allow_html=True)
 
     st.markdown("<div style='height:0.6rem'></div>", unsafe_allow_html=True)
 
     tab_preview, tab_stats, tab_viz = st.tabs(
-        ["🔍 Interactive Record Browser", "📋 Schema & Missingness Audit", "📊 Clinical Distributions & Correlations"]
+        ["🔍 Interactive Record Browser", "📋 Schema & Data Quality Audit", "📊 Clinical Distributions & Correlations"]
     )
 
     with tab_preview:
@@ -519,7 +523,7 @@ def render_dataset_explorer(df_raw: pd.DataFrame, raw_info: Dict[str, Any], df_c
     with tab_stats:
         col_a, col_b = st.columns([1.35, 1])
         with col_a:
-            render_section_header("13 Clinical Feature Dictionary", "Input names, units, and definitions matching UCI Cleveland.")
+            render_section_header("11 Clinical & Lifestyle Features", "Input schema after converting age from days to years.")
             schema_rows = [
                 {
                     "Feature": col,
@@ -530,27 +534,30 @@ def render_dataset_explorer(df_raw: pd.DataFrame, raw_info: Dict[str, Any], df_c
                 }
                 for col in FEATURE_COLUMNS
             ]
-            st.dataframe(pd.DataFrame(schema_rows), width="stretch", hide_index=True, height=490)
+            st.dataframe(pd.DataFrame(schema_rows), width="stretch", hide_index=True, height=430)
 
         with col_b:
-            render_section_header("Missing Value Audit ('?' -> NaN)", "Imputed strictly inside training pipeline.")
-            miss_df = pd.DataFrame(
-                {
-                    "Column": list(raw_info["missing_question_marks"].keys()),
-                    "Raw Dtype": list(raw_info["raw_dtypes"].values()),
-                    "Missing ('?')": list(raw_info["missing_question_marks"].values()),
-                }
+            render_section_header("Raw Data Quality & Outlier Audit", "Cleaning rules applied before train-test split.")
+            audit_df = pd.DataFrame(
+                [
+                    {"Check": "Raw Rows (cardio_train.csv)", "Count": raw_info["rows"]},
+                    {"Check": "Null / Missing Values", "Count": raw_info["total_missing_values"]},
+                    {"Check": "Exact Duplicate Rows (excl. id)", "Count": raw_info["duplicate_rows_excl_id"]},
+                    {"Check": "Implausible BP (ap_hi/ap_lo or ap_lo>=ap_hi)", "Count": raw_info["bp_outliers"]},
+                    {"Check": "Implausible Height (<120 or >220 cm) / Weight (<30 kg)", "Count": raw_info["body_outliers"]},
+                    {"Check": "Final Cleaned Records", "Count": len(df_clean)},
+                ]
             )
-            miss_df["Missing (%)"] = (miss_df["Missing ('?')"] / raw_info["rows"] * 100).round(2)
-            st.dataframe(miss_df, width="stretch", hide_index=True, height=490)
+            st.dataframe(audit_df, width="stretch", hide_index=True, height=430)
 
-        render_section_header("Descriptive Statistics", "Summary across all 303 records after numeric casting.")
+        render_section_header("Descriptive Statistics", f"Summary across all {len(df_clean):,} cleaned examination records.")
         st.dataframe(df_clean[FEATURE_COLUMNS].describe().T.round(2), width="stretch")
 
     with tab_viz:
+        df_sample = get_eda_sample(df_clean)
         v1, v2 = st.columns(2)
         with v1:
-            _feature_dist_fragment(df_clean)
+            _feature_dist_fragment(df_sample)
 
         with v2:
             corr = df_clean[FEATURE_COLUMNS + [TARGET_COLUMN]].corr().round(2)
@@ -561,20 +568,20 @@ def render_dataset_explorer(df_raw: pd.DataFrame, raw_info: Dict[str, Any], df_c
                 color_continuous_scale="RdBu_r",
                 zmin=-1,
                 zmax=1,
-                title="Pearson Correlation Heatmap (Clinical Features & Binary Target)",
+                title=f"Pearson Correlation Heatmap (n = {len(df_clean):,})",
             )
             render_chart(fig_corr, height=490)
 
-        render_section_header("Heart Disease Prevalence by Age Group & Sex")
-        df_age = df_clean.copy()
+        render_section_header("Cardiovascular Disease Prevalence by Age Bracket & Gender")
+        df_age = df_clean[["age_years", "gender", TARGET_COLUMN]].copy()
         df_age["Age Group"] = pd.cut(
-            df_age["age"],
-            bins=[25, 40, 50, 60, 70, 80],
-            labels=["29–40", "41–50", "51–60", "61–70", "71–77"],
+            df_age["age_years"],
+            bins=[25, 40, 45, 50, 55, 60, 70],
+            labels=["29–40", "41–45", "46–50", "51–55", "56–60", "61–65"],
         )
-        df_age["Sex"] = df_age["sex"].map({0.0: "Female", 1.0: "Male"})
+        df_age["Gender"] = df_age["gender"].map({1.0: "Female", 2.0: "Male"})
         grp = (
-            df_age.groupby(["Age Group", "Sex"], observed=False)[TARGET_COLUMN]
+            df_age.groupby(["Age Group", "Gender"], observed=False)[TARGET_COLUMN]
             .agg(["mean", "count"])
             .reset_index()
         )
@@ -583,11 +590,11 @@ def render_dataset_explorer(df_raw: pd.DataFrame, raw_info: Dict[str, Any], df_c
             grp,
             x="Age Group",
             y="Prevalence (%)",
-            color="Sex",
+            color="Gender",
             barmode="group",
             text="Prevalence (%)",
             color_discrete_map={"Female": "#60A5FA", "Male": BRAND_NAVY},
-            title="Heart Disease Prevalence (%) Across Age Brackets & Biological Sex",
+            title="CVD Prevalence (%) Across Age Brackets & Gender",
         )
         render_chart(fig_age_sex, height=390)
 
@@ -603,8 +610,8 @@ def _cm_inspector_fragment(comp_df: pd.DataFrame, eval_details: Dict[str, Any], 
         fig_cm = px.imshow(
             cm,
             text_auto=True,
-            x=["Pred: No Disease (0)", "Pred: Heart Disease (1)"],
-            y=["Actual: No Disease (0)", "Actual: Heart Disease (1)"],
+            x=["Pred: No CVD (0)", "Pred: CVD (1)"],
+            y=["Actual: No CVD (0)", "Actual: CVD (1)"],
             color_continuous_scale=[[0.0, "#EFF6FF"], [0.5, "#60A5FA"], [1.0, "#1E40AF"]],
             title=f"Confusion Matrix — {selected_model}",
         )
@@ -627,24 +634,26 @@ def render_model_performance(artifacts: Dict[str, Any]) -> None:
 
     best_name = train_meta["best_model_name"]
     best_row = comp_df.loc[comp_df["Model"] == best_name].iloc[0]
+    n_test = train_meta["test_samples"]
+    n_train = train_meta["train_samples"]
 
     render_page_header(
         "BENCHMARKING • 5-FOLD STRATIFIED CV & TEST EVALUATION",
         "Model Performance Leaderboard",
-        "Compare Logistic Regression, Random Forest, XGBoost, KNN, and Decision Tree on identical partitions.",
+        f"Compare all five tuned algorithms on identical partitions ({n_train:,} train / {n_test:,} untouched test).",
         f"Champion: {best_name}",
     )
 
     m1, m2, m3, m4, m5, m6 = st.columns(6)
     m1.markdown(render_kpi_card("Best Model (CV)", best_name, "CV Composite Top", "award"), unsafe_allow_html=True)
-    m2.markdown(render_kpi_card("Test Accuracy", f"{best_row['Accuracy']*100:.1f}%", "n = 61 test", "activity"), unsafe_allow_html=True)
-    m3.markdown(render_kpi_card("Sensitivity (Recall)", f"{best_row['Recall (Sensitivity)']*100:.1f}%", "Positive detection", "pulse"), unsafe_allow_html=True)
-    m4.markdown(render_kpi_card("Specificity", f"{best_row['Specificity']*100:.1f}%", "Negative clearance", "shield"), unsafe_allow_html=True)
+    m2.markdown(render_kpi_card("Test Accuracy", f"{best_row['Accuracy']*100:.2f}%", f"n = {n_test:,} test", "activity"), unsafe_allow_html=True)
+    m3.markdown(render_kpi_card("Sensitivity (Recall)", f"{best_row['Recall (Sensitivity)']*100:.2f}%", "Positive detection", "pulse"), unsafe_allow_html=True)
+    m4.markdown(render_kpi_card("Specificity", f"{best_row['Specificity']*100:.2f}%", "Negative clearance", "shield"), unsafe_allow_html=True)
     m5.markdown(render_kpi_card("Test F1-Score", f"{best_row['F1-Score']:.3f}", f"Precision {best_row['Precision']*100:.1f}%", "sliders"), unsafe_allow_html=True)
     m6.markdown(render_kpi_card("Test ROC-AUC", f"{best_row['ROC-AUC']:.3f}", f"CV AUC {best_row['CV_ROC_AUC_Mean']:.3f}", "cpu"), unsafe_allow_html=True)
 
     render_section_header(
-        "Untouched Test Set Leaderboard (n = 61)",
+        f"Untouched Test Set Leaderboard (n = {n_test:,})",
         "Sorted by 5-fold cross-validation composite score (F1, Recall, ROC-AUC) on the training partition.",
     )
     display_cols = [
@@ -659,21 +668,20 @@ def render_model_performance(artifacts: Dict[str, Any]) -> None:
         "CV_ROC_AUC_Mean",
         "CV_F1_Mean",
     ]
-    styled_df = comp_df[display_cols].copy()
     st.dataframe(
-        styled_df,
+        comp_df[display_cols].copy(),
         width="stretch",
         hide_index=True,
         column_config={
-            "Accuracy": st.column_config.ProgressColumn("Accuracy", min_value=0.0, max_value=1.0, format="%.3f"),
-            "Precision": st.column_config.NumberColumn("Precision", format="%.3f"),
-            "Recall (Sensitivity)": st.column_config.ProgressColumn("Recall (Sens.)", min_value=0.0, max_value=1.0, format="%.3f"),
-            "F1-Score": st.column_config.ProgressColumn("F1-Score", min_value=0.0, max_value=1.0, format="%.3f"),
-            "Specificity": st.column_config.NumberColumn("Specificity", format="%.3f"),
-            "ROC-AUC": st.column_config.ProgressColumn("ROC-AUC", min_value=0.0, max_value=1.0, format="%.3f"),
-            "PR-AUC": st.column_config.NumberColumn("PR-AUC", format="%.3f"),
-            "CV_ROC_AUC_Mean": st.column_config.NumberColumn("CV ROC-AUC", format="%.3f"),
-            "CV_F1_Mean": st.column_config.NumberColumn("CV F1", format="%.3f"),
+            "Accuracy": st.column_config.ProgressColumn("Accuracy", min_value=0.0, max_value=1.0, format="%.4f"),
+            "Precision": st.column_config.NumberColumn("Precision", format="%.4f"),
+            "Recall (Sensitivity)": st.column_config.ProgressColumn("Recall (Sens.)", min_value=0.0, max_value=1.0, format="%.4f"),
+            "F1-Score": st.column_config.ProgressColumn("F1-Score", min_value=0.0, max_value=1.0, format="%.4f"),
+            "Specificity": st.column_config.NumberColumn("Specificity", format="%.4f"),
+            "ROC-AUC": st.column_config.ProgressColumn("ROC-AUC", min_value=0.0, max_value=1.0, format="%.4f"),
+            "PR-AUC": st.column_config.NumberColumn("PR-AUC", format="%.4f"),
+            "CV_ROC_AUC_Mean": st.column_config.NumberColumn("CV ROC-AUC", format="%.4f"),
+            "CV_F1_Mean": st.column_config.NumberColumn("CV F1", format="%.4f"),
         },
     )
 
@@ -693,7 +701,7 @@ def render_model_performance(artifacts: Dict[str, Any]) -> None:
             color_discrete_sequence=CHART_PALETTE,
             title="Test Set Performance Metrics Across Five Algorithms",
         )
-        fig_bar.update_yaxes(range=[0, 1.08])
+        fig_bar.update_yaxes(range=[0, 1.05])
         render_chart(fig_bar, height=440)
 
     with tab_curves:
@@ -773,8 +781,8 @@ def render_model_performance(artifacts: Dict[str, Any]) -> None:
         )
         fig_cv.update_layout(
             barmode="group",
-            title="5-Fold Stratified Cross-Validation (Mean ± Std on Training Set, n = 242)",
-            yaxis=dict(range=[0, 1.09]),
+            title=f"5-Fold Stratified Cross-Validation (Mean ± Std on Training Set, n = {n_train:,})",
+            yaxis=dict(range=[0, 1.05]),
         )
         render_chart(fig_cv, height=440)
 
@@ -785,10 +793,10 @@ def render_model_performance(artifacts: Dict[str, Any]) -> None:
             <div class="cg-card cg-card-accent-blue">
                 <div class="cg-card-title">Clinical Importance of Sensitivity & Specificity</div>
                 <p style="margin:0; font-size:0.9rem; line-height:1.55;">
-                    <strong>Sensitivity (Recall)</strong> reflects how well the classifier detects patients with
-                    angiographic heart disease indicators—reducing missed cases (False Negatives).
-                    <strong>Specificity</strong> reflects how accurately healthy patients are cleared—limiting False
-                    Positives that cause unnecessary stress or follow-up testing.
+                    <strong>Sensitivity (Recall)</strong> reflects how reliably the classifier flags individuals
+                    with cardiovascular disease indicators (reducing missed cases). <strong>Specificity</strong>
+                    measures how accurately low-risk individuals are cleared (limiting false alarms). Evaluating
+                    both alongside ROC-AUC gives a balanced screening view.
                 </p>
             </div>
             """,
@@ -796,13 +804,13 @@ def render_model_performance(artifacts: Dict[str, Any]) -> None:
         )
     with col_note2:
         st.markdown(
-            """
+            f"""
             <div class="cg-card cg-card-accent-sky">
-                <div class="cg-card-title">Small-Dataset Evaluation Limitations (n = 303)</div>
+                <div class="cg-card-title">Large-Cohort Modeling Characteristics (n = {n_train + n_test:,})</div>
                 <p style="margin:0; font-size:0.9rem; line-height:1.55;">
-                    With only <strong>61 test samples</strong>, each patient accounts for ~1.64% of test accuracy.
-                    Cross-validation standard deviations reveal genuine fold-to-fold variance, and results on this
-                    single 1988 Cleveland cohort cannot be assumed to generalize without larger external validation.
+                    Compared with tiny cohorts, <strong>{n_test:,}</strong> test samples yield very low CV standard
+                    deviation across folds, allowing tree ensembles (XGBoost / Random Forest) to learn nonlinear
+                    blood pressure, age, and cholesterol interactions—while still requiring external clinical validation.
                 </p>
             </div>
             """,
@@ -814,26 +822,26 @@ def render_model_performance(artifacts: Dict[str, Any]) -> None:
 def _prediction_studio_fragment(df_clean: pd.DataFrame, train_df: pd.DataFrame, best_name: str) -> None:
     render_section_header(
         "Quick Clinical Scenarios (Optional Presets)",
-        "Load a representative patient profile or enter custom clinical measurements below.",
+        "Load a representative examination profile or enter custom measurements below.",
     )
     pr1, pr2, pr3, pr4 = st.columns(4)
     if pr1.button("💚 Healthy Baseline", width="stretch"):
         st.session_state["preset"] = {
-            "age": 41, "sex": 0.0, "cp": 2.0, "trestbps": 118, "chol": 196,
-            "fbs": 0.0, "restecg": 0.0, "thalach": 176, "exang": 0.0,
-            "oldpeak": 0.2, "slope": 1.0, "ca": 0, "thal": 3.0,
+            "age_years": 38, "gender": 1.0, "height": 164, "weight": 60.0,
+            "ap_hi": 112, "ap_lo": 72, "cholesterol": 1.0, "gluc": 1.0,
+            "smoke": 0.0, "alco": 0.0, "active": 1.0,
         }
     if pr2.button("🟡 Borderline Profile", width="stretch"):
         st.session_state["preset"] = {
-            "age": 56, "sex": 1.0, "cp": 3.0, "trestbps": 134, "chol": 248,
-            "fbs": 0.0, "restecg": 0.0, "thalach": 144, "exang": 0.0,
-            "oldpeak": 1.2, "slope": 2.0, "ca": 1, "thal": 3.0,
+            "age_years": 53, "gender": 2.0, "height": 172, "weight": 82.0,
+            "ap_hi": 132, "ap_lo": 85, "cholesterol": 2.0, "gluc": 1.0,
+            "smoke": 0.0, "alco": 0.0, "active": 1.0,
         }
     if pr3.button("🔴 High-Risk Cardiac", width="stretch"):
         st.session_state["preset"] = {
-            "age": 64, "sex": 1.0, "cp": 4.0, "trestbps": 152, "chol": 278,
-            "fbs": 0.0, "restecg": 2.0, "thalach": 116, "exang": 1.0,
-            "oldpeak": 2.4, "slope": 2.0, "ca": 2, "thal": 7.0,
+            "age_years": 62, "gender": 2.0, "height": 170, "weight": 94.0,
+            "ap_hi": 162, "ap_lo": 100, "cholesterol": 3.0, "gluc": 2.0,
+            "smoke": 1.0, "alco": 1.0, "active": 0.0,
         }
     if pr4.button("↺ Reset Defaults", width="stretch"):
         st.session_state.pop("preset", None)
@@ -847,117 +855,101 @@ def _prediction_studio_fragment(df_clean: pd.DataFrame, train_df: pd.DataFrame, 
             st.markdown(
                 """
                 <div class="cg-panel-header">
-                    <div class="cg-panel-title">1. Demographics & Symptoms</div>
-                    <div class="cg-panel-desc">Patient profile and angina presentation</div>
+                    <div class="cg-panel-title">1. Demographics & Anthropometrics</div>
+                    <div class="cg-panel-desc">Patient age, biological sex, height, and weight</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            age = st.number_input(
+            age_years = st.number_input(
                 "Age (years)",
-                min_value=18, max_value=100, value=int(preset.get("age", 54)), step=1,
-                help="Patient age in years (Cleveland range: 29–77).",
+                min_value=18, max_value=100, value=int(preset.get("age_years", 53)), step=1,
+                help="Patient age in years (Kaggle dataset range: ~30–65 years).",
             )
-            sex = st.radio(
-                "Biological Sex",
-                options=[1.0, 0.0],
-                index=0 if preset.get("sex", 1.0) == 1.0 else 1,
-                format_func=lambda v: "Male (1)" if v == 1.0 else "Female (0)",
+            gender = st.radio(
+                "Biological Gender",
+                options=[1.0, 2.0],
+                index=0 if preset.get("gender", 1.0) == 1.0 else 1,
+                format_func=lambda v: "Female (1)" if v == 1.0 else "Male (2)",
                 horizontal=True,
             )
-            cp_opts = [1.0, 2.0, 3.0, 4.0]
-            cp = st.selectbox(
-                "Chest Pain Type (cp)",
-                options=cp_opts,
-                index=cp_opts.index(preset.get("cp", 4.0)),
-                format_func=lambda v: FEATURE_METADATA["cp"]["choices"][v],
-                help="Clinical classification of chest discomfort.",
+            height = st.number_input(
+                "Height (cm)",
+                min_value=120, max_value=220, value=int(preset.get("height", 165)), step=1,
             )
-            exang = st.radio(
-                "Exercise-Induced Angina (exang)",
-                options=[0.0, 1.0],
-                index=0 if preset.get("exang", 0.0) == 0.0 else 1,
-                format_func=lambda v: "No (0)" if v == 0.0 else "Yes (1)",
-                horizontal=True,
-                help="Whether physical exercise triggers chest angina.",
+            weight = st.number_input(
+                "Weight (kg)",
+                min_value=30.0, max_value=200.0, value=float(preset.get("weight", 72.0)), step=0.5,
             )
 
         with col2:
             st.markdown(
                 """
                 <div class="cg-panel-header">
-                    <div class="cg-panel-title">2. Vitals & Lab Biomarkers</div>
-                    <div class="cg-panel-desc">Hemodynamic and metabolic measurements</div>
+                    <div class="cg-panel-title">2. Blood Pressure & Lab Tiers</div>
+                    <div class="cg-panel-desc">Hemodynamic readings and metabolic biomarkers</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            trestbps = st.number_input(
-                "Resting Blood Pressure (mm Hg)",
-                min_value=70, max_value=240, value=int(preset.get("trestbps", 130)), step=1,
-                help="Admission resting systolic BP (typical reference < 120–130 mm Hg).",
+            ap_hi = st.number_input(
+                "Systolic Blood Pressure — ap_hi (mm Hg)",
+                min_value=60, max_value=250, value=int(preset.get("ap_hi", 120)), step=1,
+                help="Upper blood pressure reading (must be > diastolic BP).",
             )
-            chol = st.number_input(
-                "Serum Cholesterol (mg/dl)",
-                min_value=100, max_value=600, value=int(preset.get("chol", 240)), step=1,
-                help="Serum cholesterol concentration in mg/dl.",
+            ap_lo = st.number_input(
+                "Diastolic Blood Pressure — ap_lo (mm Hg)",
+                min_value=30, max_value=180, value=int(preset.get("ap_lo", 80)), step=1,
+                help="Lower blood pressure reading (must be < systolic BP).",
             )
-            fbs = st.radio(
-                "Fasting Blood Sugar > 120 mg/dl",
-                options=[0.0, 1.0],
-                index=0 if preset.get("fbs", 0.0) == 0.0 else 1,
-                format_func=lambda v: "False <= 120 (0)" if v == 0.0 else "True > 120 (1)",
-                horizontal=True,
+            chol_opts = [1.0, 2.0, 3.0]
+            cholesterol = st.selectbox(
+                "Cholesterol Level",
+                options=chol_opts,
+                index=chol_opts.index(preset.get("cholesterol", 1.0)),
+                format_func=lambda v: FEATURE_METADATA["cholesterol"]["choices"][v],
             )
-            thalach = st.number_input(
-                "Maximum Heart Rate Achieved (bpm)",
-                min_value=60, max_value=220, value=int(preset.get("thalach", 150)), step=1,
-                help="Peak heart rate attained during exercise testing.",
+            gluc_opts = [1.0, 2.0, 3.0]
+            gluc = st.selectbox(
+                "Glucose Level",
+                options=gluc_opts,
+                index=gluc_opts.index(preset.get("gluc", 1.0)),
+                format_func=lambda v: FEATURE_METADATA["gluc"]["choices"][v],
             )
 
         with col3:
             st.markdown(
                 """
                 <div class="cg-panel-header">
-                    <div class="cg-panel-title">3. ECG, Stress & Fluoroscopy</div>
-                    <div class="cg-panel-desc">Electrocardiographic and imaging indicators</div>
+                    <div class="cg-panel-title">3. Lifestyle Indicators</div>
+                    <div class="cg-panel-desc">Self-reported cardiovascular behavioral factors</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            ecg_opts = [0.0, 1.0, 2.0]
-            restecg = st.selectbox(
-                "Resting ECG Results",
-                options=ecg_opts,
-                index=ecg_opts.index(preset.get("restecg", 0.0)),
-                format_func=lambda v: FEATURE_METADATA["restecg"]["choices"][v],
+            smoke = st.radio(
+                "Smoking Status",
+                options=[0.0, 1.0],
+                index=0 if preset.get("smoke", 0.0) == 0.0 else 1,
+                format_func=lambda v: "Non-Smoker (0)" if v == 0.0 else "Smoker (1)",
+                horizontal=True,
             )
-            oldpeak = st.number_input(
-                "ST Depression — Oldpeak (mm)",
-                min_value=0.0, max_value=7.0, value=float(preset.get("oldpeak", 1.0)), step=0.1,
-                help="ST segment depression induced by exercise relative to rest.",
+            alco = st.radio(
+                "Alcohol Intake",
+                options=[0.0, 1.0],
+                index=0 if preset.get("alco", 0.0) == 0.0 else 1,
+                format_func=lambda v: "No (0)" if v == 0.0 else "Yes (1)",
+                horizontal=True,
             )
-            slope_opts = [1.0, 2.0, 3.0]
-            slope = st.selectbox(
-                "ST Segment Slope",
-                options=slope_opts,
-                index=slope_opts.index(preset.get("slope", 2.0)),
-                format_func=lambda v: FEATURE_METADATA["slope"]["choices"][v],
+            active = st.radio(
+                "Regular Physical Activity",
+                options=[1.0, 0.0],
+                index=0 if preset.get("active", 1.0) == 1.0 else 1,
+                format_func=lambda v: "Active (1)" if v == 1.0 else "Inactive (0)",
+                horizontal=True,
             )
-            ca = st.selectbox(
-                "Major Vessels Colored (ca: 0–3)",
-                options=[0.0, 1.0, 2.0, 3.0],
-                index=[0, 1, 2, 3].index(int(preset.get("ca", 0))),
-                format_func=lambda v: f"{int(v)} major vessel(s)",
-                help="Number of major vessels colored by fluoroscopy (0 to 3).",
-            )
-            thal_opts = [3.0, 6.0, 7.0]
-            thal = st.selectbox(
-                "Thalassemia (thal)",
-                options=thal_opts,
-                index=thal_opts.index(preset.get("thal", 3.0)),
-                format_func=lambda v: FEATURE_METADATA["thal"]["choices"][v],
-            )
+            computed_bmi = weight / ((height / 100.0) ** 2)
+            st.caption(f"Calculated BMI (reference): **{computed_bmi:.1f} kg/m²** | Pulse Pressure: **{ap_hi - ap_lo} mm Hg**")
 
         st.markdown("<div style='height:0.5rem'></div>", unsafe_allow_html=True)
         btn_col1, btn_col2, btn_col3 = st.columns([1.2, 1.6, 1.2])
@@ -966,9 +958,17 @@ def _prediction_studio_fragment(df_clean: pd.DataFrame, train_df: pd.DataFrame, 
 
     if submitted:
         raw_inputs = {
-            "age": age, "sex": sex, "cp": cp, "trestbps": trestbps, "chol": chol,
-            "fbs": fbs, "restecg": restecg, "thalach": thalach, "exang": exang,
-            "oldpeak": oldpeak, "slope": slope, "ca": ca, "thal": thal,
+            "age_years": float(age_years),
+            "gender": gender,
+            "height": float(height),
+            "weight": float(weight),
+            "ap_hi": float(ap_hi),
+            "ap_lo": float(ap_lo),
+            "cholesterol": cholesterol,
+            "gluc": gluc,
+            "smoke": smoke,
+            "alco": alco,
+            "active": active,
         }
 
         pipeline = get_best_model()
@@ -992,7 +992,7 @@ def _prediction_studio_fragment(df_clean: pd.DataFrame, train_df: pd.DataFrame, 
                         <span class="cg-result-badge" style="background:#FEE2E2; color:#991B1B;">{result['risk_tier']}</span>
                     </div>
                     <div class="cg-result-metrics" style="color:#7F1D1D;">
-                        <span><strong>Heart Disease Probability:</strong> {prob_pos:.1f}%</span>
+                        <span><strong>Cardiovascular Risk Probability:</strong> {prob_pos:.1f}%</span>
                         <span><strong>No-Disease Probability:</strong> {prob_neg:.1f}%</span>
                         <span><strong>Decision Threshold:</strong> 50.0%</span>
                         <span><strong>Pipeline:</strong> {best_name}</span>
@@ -1011,7 +1011,7 @@ def _prediction_studio_fragment(df_clean: pd.DataFrame, train_df: pd.DataFrame, 
                     </div>
                     <div class="cg-result-metrics" style="color:#064E3B;">
                         <span><strong>No-Disease Probability:</strong> {prob_neg:.1f}%</span>
-                        <span><strong>Heart Disease Probability:</strong> {prob_pos:.1f}%</span>
+                        <span><strong>Cardiovascular Risk Probability:</strong> {prob_pos:.1f}%</span>
                         <span><strong>Decision Threshold:</strong> 50.0%</span>
                         <span><strong>Pipeline:</strong> {best_name}</span>
                     </div>
@@ -1020,7 +1020,6 @@ def _prediction_studio_fragment(df_clean: pd.DataFrame, train_df: pd.DataFrame, 
                 unsafe_allow_html=True,
             )
 
-        # 3-Column Visual Analytics Studio
         v_col1, v_col2, v_col3 = st.columns([1, 1.15, 1.35])
 
         with v_col1:
@@ -1050,23 +1049,19 @@ def _prediction_studio_fragment(df_clean: pd.DataFrame, train_df: pd.DataFrame, 
             render_chart(fig_gauge, height=350)
 
         with v_col2:
-            # Patient Vitals vs Cached Cleveland Cohort Medians
-            bench_cols = ["age", "trestbps", "chol", "thalach"]
-            bench_labels = ["Age (yr)", "Rest BP", "Chol/2", "Max HR"]
-            scales = [1.0, 1.0, 0.5, 1.0]
-            pat_vals = [raw_inputs[c] * s for c, s in zip(bench_cols, scales)]
+            bench_labels = ["Age (yr)", "BMI", "Systolic BP", "Diastolic BP"]
+            pat_bmi = raw_inputs["weight"] / ((raw_inputs["height"] / 100.0) ** 2)
+            pat_vals = [raw_inputs["age_years"], pat_bmi, raw_inputs["ap_hi"], raw_inputs["ap_lo"]]
             medians = get_cohort_medians(df_clean)
-            healthy_med = medians["healthy"]
-            disease_med = medians["disease"]
 
             fig_bench = go.Figure()
             fig_bench.add_trace(go.Bar(name="This Patient", x=bench_labels, y=pat_vals, marker_color=BRAND_BLUE))
-            fig_bench.add_trace(go.Bar(name="Healthy Median", x=bench_labels, y=healthy_med, marker_color=BRAND_TEAL))
-            fig_bench.add_trace(go.Bar(name="Disease Median", x=bench_labels, y=disease_med, marker_color=BRAND_ROSE))
+            fig_bench.add_trace(go.Bar(name="Healthy Median", x=bench_labels, y=medians["healthy"], marker_color=BRAND_TEAL))
+            fig_bench.add_trace(go.Bar(name="CVD Median", x=bench_labels, y=medians["disease"], marker_color=BRAND_ROSE))
             fig_bench.update_layout(
                 barmode="group",
                 title="Patient Vitals vs Cohort Medians",
-                yaxis_title="Clinical Value (Chol scaled ÷2)",
+                yaxis_title="Clinical Measurement",
             )
             render_chart(fig_bench, height=350)
 
@@ -1092,7 +1087,7 @@ def _prediction_studio_fragment(df_clean: pd.DataFrame, train_df: pd.DataFrame, 
 
         st.info(result["explanation_text"])
 
-        with st.expander("View Full 13-Feature SHAP Contribution Breakdown"):
+        with st.expander("View Full 11-Feature SHAP Contribution Breakdown"):
             show_c = result["contributions"][
                 ["Clinical_Indicator", "Patient_Value", "SHAP_Contribution", "Direction"]
             ].copy()
@@ -1105,7 +1100,7 @@ def render_prediction_page(df_clean: pd.DataFrame, train_df: pd.DataFrame, artif
     render_page_header(
         "CLINICAL INFERENCE STUDIO • REAL-TIME EXPLAINABILITY",
         "Heart Disease Risk Assessment",
-        f"Enter 13 validated clinical indicators to run instant inference with the persisted {best_name} pipeline.",
+        f"Enter 11 validated clinical & lifestyle indicators for instant inference via the saved {best_name} pipeline.",
         f"Active Pipeline: {best_name}",
     )
     _prediction_studio_fragment(df_clean, train_df, best_name)
@@ -1114,12 +1109,13 @@ def render_prediction_page(df_clean: pd.DataFrame, train_df: pd.DataFrame, artif
 
 @st.fragment
 def _patient_inspector_fragment(test_df: pd.DataFrame, best_name: str) -> None:
-    idx = st.slider("Select Untouched Test Patient Index (0–60)", 0, len(test_df) - 1, 0)
+    max_idx = min(99, len(test_df) - 1)
+    idx = st.slider(f"Select Untouched Test Patient Index (0–{max_idx})", 0, max_idx, 0)
     true_label, pred_cls, pred_prob, contrib_df, exp_type = get_test_patient_explanation(idx)
 
     m1, m2, m3 = st.columns(3)
-    m1.markdown(render_kpi_card("Ground Truth", "Heart Disease (1)" if true_label == 1 else "No Disease (0)", f"Test Patient #{idx}", "database"), unsafe_allow_html=True)
-    m2.markdown(render_kpi_card("Model Prediction", "Heart Disease (1)" if pred_cls == 1 else "No Disease (0)", "Match" if pred_cls == true_label else "Mismatch", "pulse"), unsafe_allow_html=True)
+    m1.markdown(render_kpi_card("Ground Truth", "CVD Present (1)" if true_label == 1 else "No CVD (0)", f"Test Patient #{idx}", "database"), unsafe_allow_html=True)
+    m2.markdown(render_kpi_card("Model Prediction", "CVD Present (1)" if pred_cls == 1 else "No CVD (0)", "Match" if pred_cls == true_label else "Mismatch", "pulse"), unsafe_allow_html=True)
     m3.markdown(render_kpi_card("Predicted Risk", f"{pred_prob * 100:.1f}%", f"Model: {best_name}", "activity"), unsafe_allow_html=True)
 
     plot_df = contrib_df.sort_values("SHAP_Contribution", ascending=True)
@@ -1140,7 +1136,7 @@ def _patient_inspector_fragment(test_df: pd.DataFrame, best_name: str) -> None:
     render_chart(fig_ind, height=470)
 
 
-def render_explainability_page(train_df: pd.DataFrame, test_df: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
+def render_explainability_page(test_df: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
     rf_imp = artifacts["rf_imp"]
     perm_imp = artifacts["perm_imp"]
     shap_clin = artifacts["shap_clin"]
@@ -1151,7 +1147,7 @@ def render_explainability_page(train_df: pd.DataFrame, test_df: pd.DataFrame, ar
     render_page_header(
         "EXPLAINABLE AI • GLOBAL & PATIENT-LEVEL INTERPRETABILITY",
         "Model Explainability Studio",
-        "Compare Random Forest Gini, Test Permutation, and SHAP feature attributions across clinical indicators.",
+        "Compare Random Forest Gini, Test Permutation, and SHAP feature attributions across 11 clinical indicators.",
         f"SHAP Engine: {explain_meta['explainer_type']}",
     )
 
@@ -1162,7 +1158,7 @@ def render_explainability_page(train_df: pd.DataFrame, test_df: pd.DataFrame, ar
 
     st.info(
         "**Statistical Interpretation Notice:** Feature importance and SHAP attributions quantify predictive "
-        "associations within the 303-patient Cleveland cohort. They do **not** establish medical causation."
+        "associations learned from the Kaggle Cardiovascular Disease cohort. They do **not** prove medical causation."
     )
 
     tab_global, tab_shap_img, tab_patient = st.tabs(
@@ -1179,7 +1175,7 @@ def render_explainability_page(train_df: pd.DataFrame, test_df: pd.DataFrame, ar
                 orientation="h",
                 color="Importance",
                 color_continuous_scale=BLUE_BAR_SCALE,
-                title="Random Forest Gini Feature Importance (13 Indicators)",
+                title="Random Forest Gini Feature Importance (11 Indicators)",
                 labels={"Label": ""},
             )
             fig_rf.update_layout(coloraxis_showscale=False)
@@ -1197,7 +1193,7 @@ def render_explainability_page(train_df: pd.DataFrame, test_df: pd.DataFrame, ar
                 )
             )
             fig_perm.update_layout(
-                title=f"Permutation Importance on Test Set ({best_name}, ROC-AUC Drop)",
+                title=f"Permutation Importance on Test Sample ({best_name}, ROC-AUC Drop)",
                 xaxis_title="Mean ROC-AUC Decrease When Shuffled",
             )
             render_chart(fig_perm, height=440)
@@ -1225,7 +1221,7 @@ def render_explainability_page(train_df: pd.DataFrame, test_df: pd.DataFrame, ar
                 orientation="h",
                 color="Mean_Abs_SHAP",
                 color_continuous_scale=SKY_BAR_SCALE,
-                title="Top 12 One-Hot Encoded Signals (SHAP)",
+                title="Top Encoded Signals (SHAP)",
                 labels={"Label": ""},
             )
             fig_se.update_layout(coloraxis_showscale=False)
@@ -1238,7 +1234,7 @@ def render_explainability_page(train_df: pd.DataFrame, test_df: pd.DataFrame, ar
             if shap_plot_path.exists():
                 st.image(
                     str(shap_plot_path),
-                    caption=f"SHAP Beeswarm Summary ({best_name}, {explain_meta['explainer_type']} on Untouched Test Set)",
+                    caption=f"SHAP Beeswarm Summary ({best_name}, {explain_meta['explainer_type']} on Test Sample)",
                     width="stretch",
                 )
         with col_guide:
@@ -1248,8 +1244,8 @@ def render_explainability_page(train_df: pd.DataFrame, test_df: pd.DataFrame, ar
                     <div class="cg-card-title">Reading the SHAP Beeswarm Plot</div>
                     <ul style="font-size:0.9rem; line-height:1.65; padding-left:1.1rem;">
                         <li><strong>Vertical Order:</strong> Features are ranked from highest to lowest overall predictive impact.</li>
-                        <li><strong>Horizontal Position:</strong> Points right of <code>0.0</code> push predictions toward Heart Disease (1); points left push toward No Disease (0).</li>
-                        <li><strong>Color Encoding:</strong> Red indicates higher feature values (e.g., more colored vessels, elevated ST depression, or category active); blue indicates lower values.</li>
+                        <li><strong>Horizontal Position:</strong> Points right of <code>0.0</code> push predictions toward CVD (1); points left push toward No CVD (0).</li>
+                        <li><strong>Color Encoding:</strong> Red indicates higher feature values (e.g., higher systolic BP, older age, elevated cholesterol); blue indicates lower values.</li>
                     </ul>
                 </div>
                 """,
@@ -1260,22 +1256,22 @@ def render_explainability_page(train_df: pd.DataFrame, test_df: pd.DataFrame, ar
         _patient_inspector_fragment(test_df, best_name)
 
 
-def render_about_page(artifacts: Dict[str, Any]) -> None:
+def render_about_page(raw_info: Dict[str, Any], df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
     train_meta = artifacts["train_meta"]
     render_page_header(
         "DOCUMENTATION • ARCHITECTURE & METHODOLOGY",
         "About CardioGuard AI",
-        "B.Tech Computer Science academic demonstration of leak-free Healthcare Machine Learning.",
-        "UCI Cleveland • 303 Records",
+        "End-to-end Healthcare Machine Learning system trained on the 70,000-record Kaggle Cardiovascular Disease dataset.",
+        f"Kaggle CVD • {len(df_clean):,} Clean Rows",
     )
 
-    render_section_header("End-to-End System Architecture", "Six-stage pipeline from raw UCI data to explainable real-time prediction.")
+    render_section_header("End-to-End System Architecture", "Six-stage pipeline from raw medical exam data to explainable real-time prediction.")
     steps = [
-        ("1", "Raw Ingestion", "Official UCI Cleveland data (303×14, '?' preserved)"),
-        ("2", "Stratified Split", "80:20 train/test split prior to any transformation"),
-        ("3", "Pipeline Prep", "Median/mode imputation, scaling & one-hot encoding"),
+        ("1", "Raw Ingestion", f"Kaggle cardio_train.csv ({raw_info['rows']:,}×{raw_info['columns']})"),
+        ("2", "Outlier Audit", f"Clean BP/body anomalies -> {len(df_clean):,} rows"),
+        ("3", "Stratified Split", f"80:20 split ({train_meta['train_samples']:,} / {train_meta['test_samples']:,})"),
         ("4", "5-Fold CV Tuning", "GridSearchCV across LR, RF, XGBoost, KNN & DT"),
-        ("5", "XAI Layer", "Gini, Permutation & SHAP global/local explanations"),
+        ("5", "XAI Layer", "Gini, Permutation & SHAP explanations"),
         ("6", "Streamlit UI", "Interactive 6-page clinical analytics dashboard"),
     ]
     cols = st.columns(6)
@@ -1300,10 +1296,10 @@ def render_about_page(artifacts: Dict[str, Any]) -> None:
             <div class="cg-card cg-card-accent-blue">
                 <div class="cg-card-title">Problem Statement & Objectives</div>
                 <ul style="font-size:0.9rem; line-height:1.6; padding-left:1.1rem; margin-bottom:0;">
-                    <li>Predict coronary artery disease presence (<code>num &gt; 0</code>) using 13 clinical indicators.</li>
-                    <li>Eliminate train-test data leakage via <code>ColumnTransformer</code> fitted solely on training folds.</li>
-                    <li>Compare 5 algorithms rigorously using Sensitivity, Specificity, F1, Precision, and ROC-AUC.</li>
-                    <li>Explain individual predictions transparently to non-technical audiences via SHAP.</li>
+                    <li>Predict cardiovascular disease presence (<code>cardio = 1</code>) from 11 examination & lifestyle features.</li>
+                    <li>Clean physiologically impossible blood pressure and anthropometric records transparently.</li>
+                    <li>Eliminate data leakage using <code>ColumnTransformer</code> fitted solely on training partitions.</li>
+                    <li>Provide global and patient-level SHAP interpretability for clinical transparency.</li>
                 </ul>
             </div>
             """,
@@ -1318,7 +1314,7 @@ def render_about_page(artifacts: Dict[str, Any]) -> None:
                     <li><strong>Core Stack:</strong> Python 3, Pandas, NumPy, Scikit-learn, XGBoost, Joblib, SHAP, Plotly, Streamlit.</li>
                     <li><strong>Algorithms:</strong> Logistic Regression, Random Forest, XGBoost, K-Nearest Neighbors, Decision Tree.</li>
                     <li><strong>Active Champion:</strong> <code>{train_meta['best_model_name']}</code> (selected via 5-fold CV F1, Recall & ROC-AUC).</li>
-                    <li><strong>Partitioning:</strong> 242 training samples / 61 untouched test samples.</li>
+                    <li><strong>Partitioning:</strong> {train_meta['train_samples']:,} training samples / {train_meta['test_samples']:,} untouched test samples.</li>
                 </ul>
             </div>
             """,
@@ -1330,14 +1326,13 @@ def render_about_page(artifacts: Dict[str, Any]) -> None:
         <div class="cg-card cg-card-accent-teal">
             <div class="cg-card-title">Limitations & Future Scope</div>
             <p style="font-size:0.9rem; line-height:1.6; margin-bottom:0.4rem;">
-                <strong>Limitations:</strong> The Cleveland cohort contains only 303 historical records from 1988,
-                introducing fold-to-fold variance and limiting external generalization across modern, diverse clinical
-                populations. Feature attributions reflect statistical association, not medical causation, and this
-                system is not clinically validated.
+                <strong>Limitations:</strong> Lifestyle attributes (smoking, alcohol, physical activity) are self-reported,
+                cholesterol/glucose are discretized into 3 coarse tiers rather than exact lab values, and the model is
+                not clinically validated for real-world medical triage.
             </p>
             <p style="font-size:0.9rem; line-height:1.6; margin-bottom:0;">
-                <strong>Future Scope:</strong> Multi-center prospective validation, probability calibration (Platt/isotonic),
-                uncertainty intervals, and longitudinal patient risk monitoring.
+                <strong>Future Scope:</strong> Continuous laboratory lipid/HbA1c integration, probability calibration curves,
+                longitudinal risk tracking, and prospective clinical validation.
             </p>
         </div>
         """,
@@ -1352,6 +1347,8 @@ def main() -> None:
     df_raw, raw_info, df_clean, train_df, test_df = get_datasets()
     artifacts = get_evaluation_artifacts()
     best_name = artifacts["train_meta"]["best_model_name"]
+    train_n = artifacts["train_meta"]["train_samples"]
+    test_n = artifacts["train_meta"]["test_samples"]
 
     with st.sidebar:
         st.markdown(
@@ -1360,7 +1357,7 @@ def main() -> None:
                 <div class="cg-brand-icon">{SVG_ICONS['pulse']}</div>
                 <div>
                     <div class="cg-brand-title">CardioGuard AI</div>
-                    <div class="cg-brand-sub">Heart Health Telemetry</div>
+                    <div class="cg-brand-sub">Cardiovascular Telemetry</div>
                 </div>
             </div>
             """,
@@ -1384,8 +1381,8 @@ def main() -> None:
             <div class="cg-sidebar-telemetry">
                 <div><span class="cg-status-dot"></span><strong>System Ready</strong></div>
                 <div style="margin-top:0.4rem;"><strong>Champion:</strong> {best_name}</div>
-                <div><strong>Cohort:</strong> UCI Cleveland (n={len(df_clean)})</div>
-                <div><strong>Split:</strong> 242 Train / 61 Test</div>
+                <div><strong>Cohort:</strong> Kaggle CVD ({len(df_clean):,})</div>
+                <div><strong>Split:</strong> {train_n:,} Train / {test_n:,} Test</div>
                 <div style="margin-top:0.45rem; font-size:0.72rem; opacity:0.82;">
                     Educational ML Demo Only • Not a diagnostic medical device.
                 </div>
@@ -1395,7 +1392,7 @@ def main() -> None:
         )
 
     if page == "🏠  Home Dashboard":
-        render_home_page(df_clean, artifacts)
+        render_home_page(raw_info, df_clean, artifacts)
     elif page == "📂  Dataset Explorer":
         render_dataset_explorer(df_raw, raw_info, df_clean)
     elif page == "📈  Model Performance":
@@ -1403,9 +1400,9 @@ def main() -> None:
     elif page == "🩺  Heart Disease Prediction":
         render_prediction_page(df_clean, train_df, artifacts)
     elif page == "🧠  Model Explainability":
-        render_explainability_page(train_df, test_df, artifacts)
+        render_explainability_page(test_df, artifacts)
     else:
-        render_about_page(artifacts)
+        render_about_page(raw_info, df_clean, artifacts)
 
 
 if __name__ == "__main__":

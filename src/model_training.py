@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import joblib
@@ -30,19 +29,19 @@ MODEL_SPECS: Dict[str, Dict[str, Any]] = {
         "scale_numeric": True,
         "estimator": LogisticRegression(max_iter=1500, random_state=42),
         "param_grid": {
-            "classifier__C": [0.05, 0.1, 0.5, 1.0, 3.0, 10.0],
-            "classifier__solver": ["lbfgs", "liblinear"],
+            "classifier__C": [0.05, 0.2, 1.0, 5.0],
+            "classifier__solver": ["lbfgs"],
         },
     },
     "Random Forest": {
         "filename": "random_forest.pkl",
         "scale_numeric": True,
-        "estimator": RandomForestClassifier(random_state=42),
+        "estimator": RandomForestClassifier(random_state=42, n_jobs=-1),
         "param_grid": {
-            "classifier__n_estimators": [100, 200],
-            "classifier__max_depth": [4, 6, 8, None],
-            "classifier__min_samples_leaf": [2, 4, 6],
-            "classifier__max_features": ["sqrt", 0.5],
+            "classifier__n_estimators": [120, 200],
+            "classifier__max_depth": [8, 12, 16],
+            "classifier__min_samples_leaf": [5, 15],
+            "classifier__max_features": ["sqrt"],
         },
     },
     "XGBoost": {
@@ -51,24 +50,25 @@ MODEL_SPECS: Dict[str, Dict[str, Any]] = {
         "estimator": XGBClassifier(
             random_state=42,
             eval_metric="logloss",
-            n_jobs=1,
+            n_jobs=4,
+            tree_method="hist",
         ),
         "param_grid": {
-            "classifier__n_estimators": [80, 140],
-            "classifier__max_depth": [2, 3, 4],
-            "classifier__learning_rate": [0.03, 0.08, 0.15],
-            "classifier__subsample": [0.8, 1.0],
+            "classifier__n_estimators": [120, 200],
+            "classifier__max_depth": [3, 4, 5],
+            "classifier__learning_rate": [0.05, 0.1],
+            "classifier__subsample": [0.85],
             "classifier__reg_lambda": [1.0, 5.0],
         },
     },
     "K-Nearest Neighbors": {
         "filename": "knn.pkl",
         "scale_numeric": True,
-        "estimator": KNeighborsClassifier(),
+        "estimator": KNeighborsClassifier(n_jobs=-1),
         "param_grid": {
-            "classifier__n_neighbors": [3, 5, 7, 9, 11, 15],
+            "classifier__n_neighbors": [15, 25, 35],
             "classifier__weights": ["uniform", "distance"],
-            "classifier__p": [1, 2],
+            "classifier__p": [2],
         },
     },
     "Decision Tree": {
@@ -76,9 +76,8 @@ MODEL_SPECS: Dict[str, Dict[str, Any]] = {
         "scale_numeric": True,
         "estimator": DecisionTreeClassifier(random_state=42),
         "param_grid": {
-            "classifier__max_depth": [3, 4, 5, 6],
-            "classifier__min_samples_split": [4, 8, 12],
-            "classifier__min_samples_leaf": [2, 4, 6],
+            "classifier__max_depth": [5, 7, 9, 11],
+            "classifier__min_samples_leaf": [10, 25, 50],
             "classifier__criterion": ["gini", "entropy"],
         },
     },
@@ -92,14 +91,7 @@ def _specificity_score(y_true: np.ndarray, y_pred: np.ndarray) -> float:
 def train_all_models(
     random_state: int = 42,
 ) -> Tuple[Dict[str, Pipeline], pd.DataFrame, str, Dict[str, Any]]:
-    """Train and tune all five ML pipelines using identical splits and 5-fold stratified CV.
-
-    Returns:
-        trained_models: dict mapping model name -> fitted sklearn Pipeline
-        cv_df: DataFrame with 5-fold CV mean and std metrics for every model
-        best_model_name: model selected solely via CV results (F1, Recall, ROC-AUC)
-        metadata: dictionary with best hyperparameters and selection score details
-    """
+    """Train and tune all five ML pipelines using identical splits and 5-fold stratified CV."""
     df, inspection = prepare_cleaned_dataset()
     X_train, X_test, y_train, y_test = create_stratified_splits(
         df=df, test_size=0.20, random_state=random_state, save_splits=True
@@ -123,6 +115,7 @@ def train_all_models(
     best_params_map: Dict[str, Dict[str, Any]] = {}
 
     for model_name, spec in MODEL_SPECS.items():
+        print(f"  Training & tuning {model_name}...")
         preprocessor = build_preprocessor(scale_numeric=spec["scale_numeric"])
         pipe = Pipeline(
             steps=[
@@ -196,6 +189,7 @@ def train_all_models(
     cv_df.to_csv(RESULTS_DIR / "cv_results.csv", index=False)
 
     metadata = {
+        "dataset_name": "Kaggle Cardiovascular Disease Dataset",
         "dataset_inspection": inspection,
         "train_samples": int(len(X_train)),
         "test_samples": int(len(X_test)),

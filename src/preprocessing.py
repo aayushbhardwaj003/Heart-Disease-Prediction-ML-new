@@ -1,8 +1,7 @@
-"""Preprocessing pipeline, train/test splitting, and input validation."""
+"""Preprocessing pipeline, stratified train/test splitting, and clinical input validation."""
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import numpy as np
@@ -21,45 +20,36 @@ from src.data_loader import (
     load_cleaned_dataset,
 )
 
-NUMERIC_FEATURES: List[str] = ["age", "trestbps", "chol", "thalach", "oldpeak", "ca"]
-BINARY_FEATURES: List[str] = ["sex", "fbs", "exang"]
-CATEGORICAL_FEATURES: List[str] = ["cp", "restecg", "slope", "thal"]
+NUMERIC_FEATURES: List[str] = ["age_years", "height", "weight", "ap_hi", "ap_lo"]
+BINARY_FEATURES: List[str] = ["gender", "smoke", "alco", "active"]
+CATEGORICAL_FEATURES: List[str] = ["cholesterol", "gluc"]
 
 CATEGORICAL_VALUES: List[List[float]] = [
-    [1.0, 2.0, 3.0, 4.0],  # cp
-    [0.0, 1.0, 2.0],       # restecg
-    [1.0, 2.0, 3.0],       # slope
-    [3.0, 6.0, 7.0],       # thal
+    [1.0, 2.0, 3.0],  # cholesterol
+    [1.0, 2.0, 3.0],  # gluc
 ]
 
 ENCODED_FEATURE_LABELS: Dict[str, str] = {
-    "age": "Age (years)",
-    "trestbps": "Resting Blood Pressure (mm Hg)",
-    "chol": "Serum Cholesterol (mg/dl)",
-    "thalach": "Max Heart Rate (bpm)",
-    "oldpeak": "ST Depression (Oldpeak)",
-    "ca": "Major Vessels Colored (ca)",
-    "sex": "Sex (1 = Male, 0 = Female)",
-    "fbs": "Fasting Blood Sugar > 120 mg/dl",
-    "exang": "Exercise-Induced Angina",
-    "cp_1.0": "Chest Pain: Typical Angina",
-    "cp_2.0": "Chest Pain: Atypical Angina",
-    "cp_3.0": "Chest Pain: Non-anginal Pain",
-    "cp_4.0": "Chest Pain: Asymptomatic",
-    "restecg_0.0": "Resting ECG: Normal",
-    "restecg_1.0": "Resting ECG: ST-T Abnormality",
-    "restecg_2.0": "Resting ECG: LV Hypertrophy",
-    "slope_1.0": "ST Slope: Upsloping",
-    "slope_2.0": "ST Slope: Flat",
-    "slope_3.0": "ST Slope: Downsloping",
-    "thal_3.0": "Thalassemia: Normal",
-    "thal_6.0": "Thalassemia: Fixed Defect",
-    "thal_7.0": "Thalassemia: Reversible Defect",
+    "age_years": "Age (years)",
+    "height": "Height (cm)",
+    "weight": "Weight (kg)",
+    "ap_hi": "Systolic BP (mm Hg)",
+    "ap_lo": "Diastolic BP (mm Hg)",
+    "gender": "Gender (Male = 1, Female = 0)",
+    "smoke": "Smoking Status (Yes = 1)",
+    "alco": "Alcohol Intake (Yes = 1)",
+    "active": "Physical Activity (Active = 1)",
+    "cholesterol_1.0": "Cholesterol: Normal",
+    "cholesterol_2.0": "Cholesterol: Above Normal",
+    "cholesterol_3.0": "Cholesterol: Well Above Normal",
+    "gluc_1.0": "Glucose: Normal",
+    "gluc_2.0": "Glucose: Above Normal",
+    "gluc_3.0": "Glucose: Well Above Normal",
 }
 
 
 def split_features_and_target(df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.Series]:
-    """Separate the 13 clinical features (X) and binary target (y)."""
+    """Separate the 11 clinical features (X) and binary cardiovascular target (y)."""
     X = df[FEATURE_COLUMNS].copy()
     y = df[TARGET_COLUMN].astype("int64").copy()
     return X, y
@@ -109,6 +99,15 @@ def build_preprocessor(scale_numeric: bool = True) -> ColumnTransformer:
     binary_pipeline = Pipeline(
         steps=[
             ("imputer", SimpleImputer(strategy="most_frequent")),
+            (
+                "encoder",
+                OneHotEncoder(
+                    categories=[[1.0, 2.0], [0.0, 1.0], [0.0, 1.0], [0.0, 1.0]],
+                    drop="if_binary",
+                    handle_unknown="ignore",
+                    sparse_output=False,
+                ),
+            ),
         ]
     )
 
@@ -141,15 +140,21 @@ def build_preprocessor(scale_numeric: bool = True) -> ColumnTransformer:
 def get_readable_feature_names(preprocessor: ColumnTransformer) -> List[str]:
     """Return human-readable feature names corresponding to transformed columns."""
     raw_names = list(preprocessor.get_feature_names_out())
-    return [ENCODED_FEATURE_LABELS.get(name, name) for name in raw_names]
+    cleaned_names: List[str] = []
+    for name in raw_names:
+        # OneHotEncoder with drop='if_binary' may output e.g. gender_2.0 or smoke_1.0
+        base = name.split("_")[0] if "_" in name and name not in ENCODED_FEATURE_LABELS else name
+        if name in ENCODED_FEATURE_LABELS:
+            cleaned_names.append(ENCODED_FEATURE_LABELS[name])
+        elif base in ENCODED_FEATURE_LABELS:
+            cleaned_names.append(ENCODED_FEATURE_LABELS[base])
+        else:
+            cleaned_names.append(name)
+    return cleaned_names
 
 
 def validate_patient_input(raw_inputs: Dict[str, Any]) -> Tuple[pd.DataFrame, List[str]]:
-    """Validate user inputs against Cleveland dataset schema and bounds.
-
-    Returns a single-row DataFrame matching training feature columns and dtypes,
-    along with a list of validation error messages (empty if valid).
-    """
+    """Validate user inputs against Kaggle Cardiovascular schema and clinical bounds."""
     errors: List[str] = []
     cleaned: Dict[str, float] = {}
 
@@ -182,6 +187,9 @@ def validate_patient_input(raw_inputs: Dict[str, Any]) -> Tuple[pd.DataFrame, Li
                 )
 
         cleaned[col] = val
+
+    if not errors and cleaned["ap_lo"] >= cleaned["ap_hi"]:
+        errors.append("Diastolic Blood Pressure (ap_lo) must be strictly lower than Systolic Blood Pressure (ap_hi).")
 
     if errors:
         return pd.DataFrame(), errors
