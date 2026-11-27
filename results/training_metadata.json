@@ -1,0 +1,106 @@
+{
+  "dataset_inspection": {
+    "rows": 303,
+    "columns": 14,
+    "column_names": [
+      "age",
+      "sex",
+      "cp",
+      "trestbps",
+      "chol",
+      "fbs",
+      "restecg",
+      "thalach",
+      "exang",
+      "oldpeak",
+      "slope",
+      "ca",
+      "thal",
+      "num"
+    ],
+    "raw_dtypes": {
+      "age": "float64",
+      "sex": "float64",
+      "cp": "float64",
+      "trestbps": "float64",
+      "chol": "float64",
+      "fbs": "float64",
+      "restecg": "float64",
+      "thalach": "float64",
+      "exang": "float64",
+      "oldpeak": "float64",
+      "slope": "float64",
+      "ca": "str",
+      "thal": "str",
+      "num": "int64"
+    },
+    "missing_question_marks": {
+      "age": 0,
+      "sex": 0,
+      "cp": 0,
+      "trestbps": 0,
+      "chol": 0,
+      "fbs": 0,
+      "restecg": 0,
+      "thalach": 0,
+      "exang": 0,
+      "oldpeak": 0,
+      "slope": 0,
+      "ca": 4,
+      "thal": 2,
+      "num": 0
+    },
+    "total_missing_values": 6,
+    "raw_target_counts": {
+      "0": 164,
+      "1": 55,
+      "2": 36,
+      "3": 35,
+      "4": 13
+    }
+  },
+  "train_samples": 242,
+  "test_samples": 61,
+  "train_positive_count": 111,
+  "test_positive_count": 28,
+  "cv_folds": 5,
+  "selection_criterion": "Mean of 5-fold CV (F1-Score, Recall, ROC-AUC) on training partition",
+  "best_model_name": "K-Nearest Neighbors",
+  "best_hyperparameters": {
+    "Logistic Regression": {
+      "C": 0.5,
+      "solver": "lbfgs"
+    },
+    "Random Forest": {
+      "max_depth": 6,
+      "max_features": "sqrt",
+      "min_samples_leaf": 6,
+      "n_estimators": 200
+    },
+    "XGBoost": {
+      "learning_rate": 0.03,
+      "max_depth": 2,
+      "n_estimators": 140,
+      "reg_lambda": 5.0,
+      "subsample": 0.8
+    },
+    "K-Nearest Neighbors": {
+      "n_neighbors": 9,
+      "p": 1,
+      "weights": "distance"
+    },
+    "Decision Tree": {
+      "criterion": "entropy",
+      "max_depth": 3,
+      "min_samples_leaf": 4,
+      "min_samples_split": 4
+    }
+  },
+  "model_files": {
+    "Logistic Regression": "logistic_regression.pkl",
+    "Random Forest": "random_forest.pkl",
+    "XGBoost": "xgboost.pkl",
+    "K-Nearest Neighbors": "knn.pkl",
+    "Decision Tree": "decision_tree.pkl"
+  }
+}

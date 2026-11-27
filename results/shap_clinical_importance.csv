@@ -1,0 +1,14 @@
+Feature,Label,Mean_Abs_SHAP
+thal,Thalassemia,0.1035039412932207
+ca,Major Vessels Colored (CA),0.09222334127871595
+cp,Chest Pain Type,0.0642107020378137
+slope,ST Segment Slope,0.036830966811000336
+oldpeak,ST Depression (Oldpeak),0.03591532034655074
+thalach,Maximum Heart Rate Achieved,0.031933601098139315
+sex,Sex,0.02599457570970478
+exang,Exercise-Induced Angina,0.023999180224150665
+restecg,Resting ECG Results,0.02251768726656171
+age,Age,0.018193018629933305
+chol,Serum Cholesterol,0.011770654280256082
+trestbps,Resting Blood Pressure,0.009437901222976103
+fbs,Fasting Blood Sugar > 120 mg/dl,0.0004302034942501524
