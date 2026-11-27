@@ -2,8 +2,6 @@
    CardioGuard AI — Production Healthcare Analytics SaaS Design System
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
-
 :root {
     color-scheme: light;
     --cg-bg: #F5F9FF;
@@ -34,21 +32,21 @@
     --cg-warn-bg: #FFFBEB;
     --cg-warn-border: #FDE68A;
 
-    --cg-shadow-sm: 0 2px 8px rgba(11, 37, 69, 0.04);
-    --cg-shadow-md: 0 8px 24px rgba(11, 37, 69, 0.06);
-    --cg-shadow-lg: 0 14px 36px rgba(11, 37, 69, 0.10);
-    --cg-radius: 16px;
-    --cg-radius-sm: 12px;
+    --cg-shadow-sm: 0 1px 4px rgba(11, 37, 69, 0.05);
+    --cg-shadow-md: 0 4px 12px rgba(11, 37, 69, 0.06);
+    --cg-shadow-lg: 0 8px 20px rgba(11, 37, 69, 0.09);
+    --cg-radius: 14px;
+    --cg-radius-sm: 10px;
 }
 
 /* Global Typography & App Canvas */
 html, body, [class*="css"] {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Inter", "Roboto", sans-serif;
     color: var(--cg-text);
 }
 
 .stApp {
-    background: radial-gradient(circle at 12% 0%, #EAF3FF 0%, #F5F9FF 42%, #F8FBFF 100%);
+    background-color: #F4F8FE;
     color: var(--cg-text);
 }
 
@@ -59,16 +57,15 @@ html, body, [class*="css"] {
 }
 
 h1, h2, h3, h4 {
-    font-family: "Plus Jakarta Sans", "Inter", sans-serif !important;
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif !important;
     color: var(--cg-navy) !important;
     font-weight: 700 !important;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.015em;
 }
 
-/* Clean Top Header & Hide Default Clutter */
+/* Clean Top Header & Hide Default Clutter (no backdrop-filter for 60fps scroll) */
 [data-testid="stHeader"] {
-    background: rgba(245, 249, 255, 0.72) !important;
-    backdrop-filter: blur(10px);
+    background: #F4F8FE !important;
 }
 
 [data-testid="stAppDeployButton"],
@@ -151,7 +148,6 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label {
     border-radius: 11px;
     padding: 0.62rem 0.85rem;
     margin: 0 !important;
-    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     cursor: pointer;
 }
 
@@ -163,7 +159,6 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child 
 section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {
     background: rgba(59, 130, 246, 0.20);
     border-color: rgba(147, 197, 253, 0.40);
-    transform: translateX(2px);
 }
 
 section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {
@@ -322,14 +317,11 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)
     border-radius: var(--cg-radius);
     padding: 1.1rem 1.15rem;
     box-shadow: var(--cg-shadow-sm);
-    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
     height: 100%;
     position: relative;
 }
 
 .cg-kpi-card:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--cg-shadow-md);
     border-color: var(--cg-border-strong);
 }
 
@@ -492,7 +484,6 @@ div[data-testid="stForm"] {
     border-radius: 10px !important;
     font-weight: 600 !important;
     border: 1px solid var(--cg-border-strong) !important;
-    transition: all 0.18s ease !important;
 }
 
 .stButton > button:hover {
@@ -509,13 +500,12 @@ div[data-testid="stForm"] {
     padding: 0.68rem 1.5rem !important;
     font-weight: 700 !important;
     font-size: 0.95rem !important;
-    box-shadow: 0 6px 18px rgba(29, 78, 216, 0.28) !important;
+    box-shadow: 0 3px 10px rgba(29, 78, 216, 0.22) !important;
 }
 
 .stButton > button[kind="primary"]:hover,
 .stFormSubmitButton > button:hover {
-    filter: brightness(1.06);
-    transform: translateY(-1px);
+    filter: brightness(1.05);
     color: #FFFFFF !important;
 }
 

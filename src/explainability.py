@@ -185,6 +185,27 @@ def compute_global_shap(
     }
 
 
+_EXPLAINER_CACHE: Dict[int, Tuple[Any, str, List[str]]] = {}
+
+
+def _get_or_build_explainer(
+    pipeline: Pipeline,
+    X_train: pd.DataFrame,
+) -> Tuple[Any, str, List[str]]:
+    """Cache the fitted SHAP explainer per pipeline instance to avoid repeated kmeans."""
+    key = id(pipeline)
+    if key in _EXPLAINER_CACHE:
+        return _EXPLAINER_CACHE[key]
+
+    preprocessor = pipeline.named_steps["preprocessor"]
+    classifier = pipeline.named_steps["classifier"]
+    X_train_trans = np.asarray(preprocessor.transform(X_train), dtype=float)
+    encoded_names = list(preprocessor.get_feature_names_out())
+    explainer, explainer_type = _build_shap_explainer(classifier, X_train_trans)
+    _EXPLAINER_CACHE[key] = (explainer, explainer_type, encoded_names)
+    return explainer, explainer_type, encoded_names
+
+
 def explain_single_patient(
     pipeline: Pipeline,
     X_train: pd.DataFrame,
@@ -192,15 +213,11 @@ def explain_single_patient(
 ) -> Tuple[pd.DataFrame, str, float]:
     """Compute per-feature SHAP contributions and a plain-language explanation for 1 patient."""
     preprocessor = pipeline.named_steps["preprocessor"]
-    classifier = pipeline.named_steps["classifier"]
-
-    X_train_trans = np.asarray(preprocessor.transform(X_train), dtype=float)
     patient_trans = np.asarray(preprocessor.transform(patient_df), dtype=float)
-    encoded_names = list(preprocessor.get_feature_names_out())
+    explainer, explainer_type, encoded_names = _get_or_build_explainer(pipeline, X_train)
 
-    explainer, explainer_type = _build_shap_explainer(classifier, X_train_trans)
     if explainer_type == "KernelExplainer":
-        raw_shap = explainer.shap_values(patient_trans, nsamples=120)
+        raw_shap = explainer.shap_values(patient_trans, nsamples=80, silent=True)
         base_value = float(np.asarray(explainer.expected_value).ravel()[0])
         shap_row, _ = _extract_positive_class_shap(raw_shap)
     else:

@@ -61,10 +61,16 @@ SVG_ICONS: Dict[str, str] = {
 }
 
 
-def inject_custom_css() -> None:
+@st.cache_data
+def load_css_text() -> str:
     css_path = APP_ROOT / "assets" / "custom_styles.css"
-    if css_path.exists():
-        st.markdown(f"<style>{css_path.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+    return css_path.read_text(encoding="utf-8") if css_path.exists() else ""
+
+
+def inject_custom_css() -> None:
+    css_text = load_css_text()
+    if css_text:
+        st.markdown(f"<style>{css_text}</style>", unsafe_allow_html=True)
 
 
 @st.cache_data
@@ -107,6 +113,30 @@ def get_evaluation_artifacts():
 @st.cache_resource
 def get_best_model():
     return load_best_pipeline(MODELS_DIR / "best_model.pkl")
+
+
+@st.cache_data
+def get_cohort_medians(df_clean: pd.DataFrame) -> Dict[str, list]:
+    bench_cols = ["age", "trestbps", "chol", "thalach"]
+    scales = [1.0, 1.0, 0.5, 1.0]
+    healthy_med = [float(df_clean.loc[df_clean[TARGET_COLUMN] == 0, c].median() * s) for c, s in zip(bench_cols, scales)]
+    disease_med = [float(df_clean.loc[df_clean[TARGET_COLUMN] == 1, c].median() * s) for c, s in zip(bench_cols, scales)]
+    return {"healthy": healthy_med, "disease": disease_med}
+
+
+@st.cache_data
+def get_test_patient_explanation(idx: int):
+    _, _, _, train_df, test_df = get_datasets()
+    X_train = train_df.drop(columns=[TARGET_COLUMN])
+    X_test = test_df.drop(columns=[TARGET_COLUMN])
+    y_test = test_df[TARGET_COLUMN]
+    patient_row = X_test.iloc[[idx]]
+    true_label = int(y_test.iloc[idx])
+    pipeline = get_best_model()
+    pred_prob = float(pipeline.predict_proba(patient_row)[0, 1])
+    pred_cls = int(pipeline.predict(patient_row)[0])
+    contrib_df, exp_type, _ = explain_single_patient(pipeline, X_train, patient_row)
+    return true_label, pred_cls, pred_prob, contrib_df, exp_type
 
 
 def render_page_header(eyebrow: str, title: str, subtitle: str, pill_text: str) -> None:
@@ -386,6 +416,83 @@ def render_home_page(df_clean: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
     render_medical_disclaimer()
 
 
+@st.fragment
+def _record_browser_fragment(df_clean: pd.DataFrame) -> None:
+    f1, f2, f3, f4 = st.columns(4)
+    target_filter = f1.selectbox("Diagnosis Class", ["All", "No Heart Disease (0)", "Heart Disease (1)"])
+    sex_filter = f2.selectbox("Biological Sex", ["All", "Male (1)", "Female (0)"])
+    cp_filter = f3.selectbox(
+        "Chest Pain Type",
+        ["All", "Typical Angina (1)", "Atypical Angina (2)", "Non-anginal (3)", "Asymptomatic (4)"],
+    )
+    age_range = f4.slider("Age Bracket (years)", int(df_clean["age"].min()), int(df_clean["age"].max()), (29, 77))
+    search_query = st.text_input("Quick Search Across Records", "", placeholder="Filter by any numeric value or pattern (e.g. 233, 63, 7.0)...")
+
+    filtered = df_clean.copy()
+    if target_filter == "No Heart Disease (0)":
+        filtered = filtered[filtered[TARGET_COLUMN] == 0]
+    elif target_filter == "Heart Disease (1)":
+        filtered = filtered[filtered[TARGET_COLUMN] == 1]
+
+    if sex_filter == "Male (1)":
+        filtered = filtered[filtered["sex"] == 1.0]
+    elif sex_filter == "Female (0)":
+        filtered = filtered[filtered["sex"] == 0.0]
+
+    cp_lookup = {
+        "Typical Angina (1)": 1.0,
+        "Atypical Angina (2)": 2.0,
+        "Non-anginal (3)": 3.0,
+        "Asymptomatic (4)": 4.0,
+    }
+    if cp_filter in cp_lookup:
+        filtered = filtered[filtered["cp"] == cp_lookup[cp_filter]]
+
+    filtered = filtered[(filtered["age"] >= age_range[0]) & (filtered["age"] <= age_range[1])]
+    if search_query.strip():
+        mask = filtered.astype(str).apply(
+            lambda r: r.str.contains(search_query.strip(), case=False, na=False).any(), axis=1
+        )
+        filtered = filtered[mask]
+
+    st.caption(f"Displaying **{len(filtered)}** of **{len(df_clean)}** Cleveland patient records")
+    st.dataframe(filtered, width="stretch", height=390)
+
+
+@st.fragment
+def _feature_dist_fragment(df_clean: pd.DataFrame) -> None:
+    selected_feat = st.selectbox(
+        "Select Clinical Feature",
+        FEATURE_COLUMNS,
+        format_func=lambda c: f"{FEATURE_METADATA[c]['label']} ({c})",
+    )
+    df_viz = df_clean[[selected_feat, TARGET_COLUMN]].copy()
+    df_viz["Diagnosis"] = df_viz[TARGET_COLUMN].map({0: "No Disease (0)", 1: "Heart Disease (1)"})
+    if FEATURE_METADATA[selected_feat]["kind"] == "numerical":
+        fig_dist = px.histogram(
+            df_viz,
+            x=selected_feat,
+            color="Diagnosis",
+            marginal="box",
+            barmode="overlay",
+            opacity=0.72,
+            color_discrete_map={"No Disease (0)": BRAND_BLUE, "Heart Disease (1)": BRAND_ROSE},
+            title=f"{FEATURE_METADATA[selected_feat]['label']} Distribution by Target",
+        )
+    else:
+        choices = FEATURE_METADATA[selected_feat].get("choices", {})
+        df_viz["Category"] = df_viz[selected_feat].map(lambda x: choices.get(x, str(x)))
+        fig_dist = px.histogram(
+            df_viz,
+            x="Category",
+            color="Diagnosis",
+            barmode="group",
+            color_discrete_map={"No Disease (0)": BRAND_BLUE, "Heart Disease (1)": BRAND_ROSE},
+            title=f"{FEATURE_METADATA[selected_feat]['label']} Breakdown by Target",
+        )
+    render_chart(fig_dist, height=440)
+
+
 def render_dataset_explorer(df_raw: pd.DataFrame, raw_info: Dict[str, Any], df_clean: pd.DataFrame) -> None:
     render_page_header(
         "DATA INTELLIGENCE • UCI CLEVELAND DATABASE",
@@ -407,46 +514,7 @@ def render_dataset_explorer(df_raw: pd.DataFrame, raw_info: Dict[str, Any], df_c
     )
 
     with tab_preview:
-        with st.container():
-            f1, f2, f3, f4 = st.columns(4)
-            target_filter = f1.selectbox("Diagnosis Class", ["All", "No Heart Disease (0)", "Heart Disease (1)"])
-            sex_filter = f2.selectbox("Biological Sex", ["All", "Male (1)", "Female (0)"])
-            cp_filter = f3.selectbox(
-                "Chest Pain Type",
-                ["All", "Typical Angina (1)", "Atypical Angina (2)", "Non-anginal (3)", "Asymptomatic (4)"],
-            )
-            age_range = f4.slider("Age Bracket (years)", int(df_clean["age"].min()), int(df_clean["age"].max()), (29, 77))
-            search_query = st.text_input("Quick Search Across Records", "", placeholder="Filter by any numeric value or pattern (e.g. 233, 63, 7.0)...")
-
-        filtered = df_clean.copy()
-        if target_filter == "No Heart Disease (0)":
-            filtered = filtered[filtered[TARGET_COLUMN] == 0]
-        elif target_filter == "Heart Disease (1)":
-            filtered = filtered[filtered[TARGET_COLUMN] == 1]
-
-        if sex_filter == "Male (1)":
-            filtered = filtered[filtered["sex"] == 1.0]
-        elif sex_filter == "Female (0)":
-            filtered = filtered[filtered["sex"] == 0.0]
-
-        cp_lookup = {
-            "Typical Angina (1)": 1.0,
-            "Atypical Angina (2)": 2.0,
-            "Non-anginal (3)": 3.0,
-            "Asymptomatic (4)": 4.0,
-        }
-        if cp_filter in cp_lookup:
-            filtered = filtered[filtered["cp"] == cp_lookup[cp_filter]]
-
-        filtered = filtered[(filtered["age"] >= age_range[0]) & (filtered["age"] <= age_range[1])]
-        if search_query.strip():
-            mask = filtered.astype(str).apply(
-                lambda r: r.str.contains(search_query.strip(), case=False, na=False).any(), axis=1
-            )
-            filtered = filtered[mask]
-
-        st.caption(f"Displaying **{len(filtered)}** of **{len(df_clean)}** Cleveland patient records")
-        st.dataframe(filtered, width="stretch", height=390)
+        _record_browser_fragment(df_clean)
 
     with tab_stats:
         col_a, col_b = st.columns([1.35, 1])
@@ -482,36 +550,7 @@ def render_dataset_explorer(df_raw: pd.DataFrame, raw_info: Dict[str, Any], df_c
     with tab_viz:
         v1, v2 = st.columns(2)
         with v1:
-            selected_feat = st.selectbox(
-                "Select Clinical Feature",
-                FEATURE_COLUMNS,
-                format_func=lambda c: f"{FEATURE_METADATA[c]['label']} ({c})",
-            )
-            df_viz = df_clean.copy()
-            df_viz["Diagnosis"] = df_viz[TARGET_COLUMN].map({0: "No Disease (0)", 1: "Heart Disease (1)"})
-            if FEATURE_METADATA[selected_feat]["kind"] == "numerical":
-                fig_dist = px.histogram(
-                    df_viz,
-                    x=selected_feat,
-                    color="Diagnosis",
-                    marginal="box",
-                    barmode="overlay",
-                    opacity=0.72,
-                    color_discrete_map={"No Disease (0)": BRAND_BLUE, "Heart Disease (1)": BRAND_ROSE},
-                    title=f"{FEATURE_METADATA[selected_feat]['label']} Distribution by Target",
-                )
-            else:
-                choices = FEATURE_METADATA[selected_feat].get("choices", {})
-                df_viz["Category"] = df_viz[selected_feat].map(lambda x: choices.get(x, str(x)))
-                fig_dist = px.histogram(
-                    df_viz,
-                    x="Category",
-                    color="Diagnosis",
-                    barmode="group",
-                    color_discrete_map={"No Disease (0)": BRAND_BLUE, "Heart Disease (1)": BRAND_ROSE},
-                    title=f"{FEATURE_METADATA[selected_feat]['label']} Breakdown by Target",
-                )
-            render_chart(fig_dist, height=440)
+            _feature_dist_fragment(df_clean)
 
         with v2:
             corr = df_clean[FEATURE_COLUMNS + [TARGET_COLUMN]].corr().round(2)
@@ -551,6 +590,33 @@ def render_dataset_explorer(df_raw: pd.DataFrame, raw_info: Dict[str, Any], df_c
             title="Heart Disease Prevalence (%) Across Age Brackets & Biological Sex",
         )
         render_chart(fig_age_sex, height=390)
+
+
+@st.fragment
+def _cm_inspector_fragment(comp_df: pd.DataFrame, eval_details: Dict[str, Any], train_meta: Dict[str, Any]) -> None:
+    selected_model = st.selectbox("Select Model to Inspect", comp_df["Model"].tolist())
+    cm = np.array(eval_details["confusion_matrices"][selected_model])
+    rep = eval_details["classification_reports"][selected_model]
+
+    c_left, c_right = st.columns([1, 1.3])
+    with c_left:
+        fig_cm = px.imshow(
+            cm,
+            text_auto=True,
+            x=["Pred: No Disease (0)", "Pred: Heart Disease (1)"],
+            y=["Actual: No Disease (0)", "Actual: Heart Disease (1)"],
+            color_continuous_scale=[[0.0, "#EFF6FF"], [0.5, "#60A5FA"], [1.0, "#1E40AF"]],
+            title=f"Confusion Matrix — {selected_model}",
+        )
+        fig_cm.update_traces(textfont=dict(size=15))
+        fig_cm.update_layout(coloraxis_showscale=False)
+        render_chart(fig_cm, height=380)
+
+    with c_right:
+        st.markdown(f"**Classification Report — {selected_model}**")
+        st.dataframe(pd.DataFrame(rep).T.round(3), width="stretch")
+        st.markdown("**Tuned Hyperparameters (`GridSearchCV`)**")
+        st.json(train_meta["best_hyperparameters"][selected_model])
 
 
 def render_model_performance(artifacts: Dict[str, Any]) -> None:
@@ -678,29 +744,7 @@ def render_model_performance(artifacts: Dict[str, Any]) -> None:
             render_chart(fig_pr, height=440)
 
     with tab_cm:
-        selected_model = st.selectbox("Select Model to Inspect", comp_df["Model"].tolist())
-        cm = np.array(eval_details["confusion_matrices"][selected_model])
-        rep = eval_details["classification_reports"][selected_model]
-
-        c_left, c_right = st.columns([1, 1.3])
-        with c_left:
-            fig_cm = px.imshow(
-                cm,
-                text_auto=True,
-                x=["Pred: No Disease (0)", "Pred: Heart Disease (1)"],
-                y=["Actual: No Disease (0)", "Actual: Heart Disease (1)"],
-                color_continuous_scale=[[0.0, "#EFF6FF"], [0.5, "#60A5FA"], [1.0, "#1E40AF"]],
-                title=f"Confusion Matrix — {selected_model}",
-            )
-            fig_cm.update_traces(textfont=dict(size=15))
-            fig_cm.update_layout(coloraxis_showscale=False)
-            render_chart(fig_cm, height=380)
-
-        with c_right:
-            st.markdown(f"**Classification Report — {selected_model}**")
-            st.dataframe(pd.DataFrame(rep).T.round(3), width="stretch")
-            st.markdown("**Tuned Hyperparameters (`GridSearchCV`)**")
-            st.json(train_meta["best_hyperparameters"][selected_model])
+        _cm_inspector_fragment(comp_df, eval_details, train_meta)
 
     with tab_cv:
         cv_show = cv_df.copy()
@@ -766,16 +810,8 @@ def render_model_performance(artifacts: Dict[str, Any]) -> None:
         )
 
 
-def render_prediction_page(df_clean: pd.DataFrame, train_df: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
-    best_name = artifacts["train_meta"]["best_model_name"]
-    render_page_header(
-        "CLINICAL INFERENCE STUDIO • REAL-TIME EXPLAINABILITY",
-        "Heart Disease Risk Assessment",
-        f"Enter 13 validated clinical indicators to run instant inference with the persisted {best_name} pipeline.",
-        f"Active Pipeline: {best_name}",
-    )
-
-    # Preset Scenario Bar for Live Demonstration
+@st.fragment
+def _prediction_studio_fragment(df_clean: pd.DataFrame, train_df: pd.DataFrame, best_name: str) -> None:
     render_section_header(
         "Quick Clinical Scenarios (Optional Presets)",
         "Load a representative patient profile or enter custom clinical measurements below.",
@@ -1014,13 +1050,14 @@ def render_prediction_page(df_clean: pd.DataFrame, train_df: pd.DataFrame, artif
             render_chart(fig_gauge, height=350)
 
         with v_col2:
-            # Patient Vitals vs Cleveland Cohort Medians
+            # Patient Vitals vs Cached Cleveland Cohort Medians
             bench_cols = ["age", "trestbps", "chol", "thalach"]
             bench_labels = ["Age (yr)", "Rest BP", "Chol/2", "Max HR"]
             scales = [1.0, 1.0, 0.5, 1.0]
             pat_vals = [raw_inputs[c] * s for c, s in zip(bench_cols, scales)]
-            healthy_med = [df_clean.loc[df_clean[TARGET_COLUMN] == 0, c].median() * s for c, s in zip(bench_cols, scales)]
-            disease_med = [df_clean.loc[df_clean[TARGET_COLUMN] == 1, c].median() * s for c, s in zip(bench_cols, scales)]
+            medians = get_cohort_medians(df_clean)
+            healthy_med = medians["healthy"]
+            disease_med = medians["disease"]
 
             fig_bench = go.Figure()
             fig_bench.add_trace(go.Bar(name="This Patient", x=bench_labels, y=pat_vals, marker_color=BRAND_BLUE))
@@ -1062,7 +1099,45 @@ def render_prediction_page(df_clean: pd.DataFrame, train_df: pd.DataFrame, artif
             show_c["SHAP_Contribution"] = show_c["SHAP_Contribution"].round(4)
             st.dataframe(show_c, width="stretch", hide_index=True)
 
+
+def render_prediction_page(df_clean: pd.DataFrame, train_df: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
+    best_name = artifacts["train_meta"]["best_model_name"]
+    render_page_header(
+        "CLINICAL INFERENCE STUDIO • REAL-TIME EXPLAINABILITY",
+        "Heart Disease Risk Assessment",
+        f"Enter 13 validated clinical indicators to run instant inference with the persisted {best_name} pipeline.",
+        f"Active Pipeline: {best_name}",
+    )
+    _prediction_studio_fragment(df_clean, train_df, best_name)
     render_medical_disclaimer()
+
+
+@st.fragment
+def _patient_inspector_fragment(test_df: pd.DataFrame, best_name: str) -> None:
+    idx = st.slider("Select Untouched Test Patient Index (0–60)", 0, len(test_df) - 1, 0)
+    true_label, pred_cls, pred_prob, contrib_df, exp_type = get_test_patient_explanation(idx)
+
+    m1, m2, m3 = st.columns(3)
+    m1.markdown(render_kpi_card("Ground Truth", "Heart Disease (1)" if true_label == 1 else "No Disease (0)", f"Test Patient #{idx}", "database"), unsafe_allow_html=True)
+    m2.markdown(render_kpi_card("Model Prediction", "Heart Disease (1)" if pred_cls == 1 else "No Disease (0)", "Match" if pred_cls == true_label else "Mismatch", "pulse"), unsafe_allow_html=True)
+    m3.markdown(render_kpi_card("Predicted Risk", f"{pred_prob * 100:.1f}%", f"Model: {best_name}", "activity"), unsafe_allow_html=True)
+
+    plot_df = contrib_df.sort_values("SHAP_Contribution", ascending=True)
+    colors = [BRAND_ROSE if v >= 0 else BRAND_BLUE for v in plot_df["SHAP_Contribution"]]
+
+    fig_ind = go.Figure(
+        go.Bar(
+            x=plot_df["SHAP_Contribution"],
+            y=[f"{r['Clinical_Indicator']} = {r['Patient_Value']}" for _, r in plot_df.iterrows()],
+            orientation="h",
+            marker_color=colors,
+        )
+    )
+    fig_ind.update_layout(
+        title=f"Test Patient #{idx} — Local SHAP Contributions ({exp_type})",
+        xaxis_title="SHAP Contribution (+ Increases Risk / - Decreases Risk)",
+    )
+    render_chart(fig_ind, height=470)
 
 
 def render_explainability_page(train_df: pd.DataFrame, test_df: pd.DataFrame, artifacts: Dict[str, Any]) -> None:
@@ -1182,40 +1257,7 @@ def render_explainability_page(train_df: pd.DataFrame, test_df: pd.DataFrame, ar
             )
 
     with tab_patient:
-        X_train = train_df.drop(columns=[TARGET_COLUMN])
-        X_test = test_df.drop(columns=[TARGET_COLUMN])
-        y_test = test_df[TARGET_COLUMN]
-
-        idx = st.slider("Select Untouched Test Patient Index (0–60)", 0, len(test_df) - 1, 0)
-        patient_row = X_test.iloc[[idx]]
-        true_label = int(y_test.iloc[idx])
-
-        pipeline = get_best_model()
-        pred_prob = float(pipeline.predict_proba(patient_row)[0, 1])
-        pred_cls = int(pipeline.predict(patient_row)[0])
-
-        m1, m2, m3 = st.columns(3)
-        m1.markdown(render_kpi_card("Ground Truth", "Heart Disease (1)" if true_label == 1 else "No Disease (0)", f"Test Patient #{idx}", "database"), unsafe_allow_html=True)
-        m2.markdown(render_kpi_card("Model Prediction", "Heart Disease (1)" if pred_cls == 1 else "No Disease (0)", "Match" if pred_cls == true_label else "Mismatch", "pulse"), unsafe_allow_html=True)
-        m3.markdown(render_kpi_card("Predicted Risk", f"{pred_prob * 100:.1f}%", f"Model: {best_name}", "activity"), unsafe_allow_html=True)
-
-        contrib_df, exp_type, _ = explain_single_patient(pipeline, X_train, patient_row)
-        plot_df = contrib_df.sort_values("SHAP_Contribution", ascending=True)
-        colors = [BRAND_ROSE if v >= 0 else BRAND_BLUE for v in plot_df["SHAP_Contribution"]]
-
-        fig_ind = go.Figure(
-            go.Bar(
-                x=plot_df["SHAP_Contribution"],
-                y=[f"{r['Clinical_Indicator']} = {r['Patient_Value']}" for _, r in plot_df.iterrows()],
-                orientation="h",
-                marker_color=colors,
-            )
-        )
-        fig_ind.update_layout(
-            title=f"Test Patient #{idx} — Local SHAP Contributions ({exp_type})",
-            xaxis_title="SHAP Contribution (+ Increases Risk / - Decreases Risk)",
-        )
-        render_chart(fig_ind, height=470)
+        _patient_inspector_fragment(test_df, best_name)
 
 
 def render_about_page(artifacts: Dict[str, Any]) -> None:
