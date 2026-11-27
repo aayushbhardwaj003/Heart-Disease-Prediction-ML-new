@@ -13,8 +13,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import make_scorer, recall_score
 from sklearn.model_selection import GridSearchCV, StratifiedKFold, cross_validate
 from sklearn.neighbors import KNeighborsClassifier
+from sklearn.neural_network import MLPClassifier
 from sklearn.pipeline import Pipeline
-from sklearn.tree import DecisionTreeClassifier
 from xgboost import XGBClassifier
 
 from src.data_loader import PROJECT_ROOT, prepare_cleaned_dataset
@@ -71,14 +71,22 @@ MODEL_SPECS: Dict[str, Dict[str, Any]] = {
             "classifier__p": [2],
         },
     },
-    "Decision Tree": {
-        "filename": "decision_tree.pkl",
+    "Deep Neural Network (DNN)": {
+        "filename": "dnn.pkl",
         "scale_numeric": True,
-        "estimator": DecisionTreeClassifier(random_state=42),
+        "estimator": MLPClassifier(
+            activation="relu",
+            solver="adam",
+            batch_size=256,
+            max_iter=60,
+            early_stopping=True,
+            n_iter_no_change=8,
+            random_state=42,
+        ),
         "param_grid": {
-            "classifier__max_depth": [5, 7, 9, 11],
-            "classifier__min_samples_leaf": [10, 25, 50],
-            "classifier__criterion": ["gini", "entropy"],
+            "classifier__hidden_layer_sizes": [(64, 32), (128, 64, 32)],
+            "classifier__alpha": [0.001, 0.01],
+            "classifier__learning_rate_init": [0.001, 0.003],
         },
     },
 }

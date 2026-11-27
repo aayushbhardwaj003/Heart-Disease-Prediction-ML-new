@@ -1270,7 +1270,7 @@ def render_about_page(raw_info: Dict[str, Any], df_clean: pd.DataFrame, artifact
         ("1", "Raw Ingestion", f"Kaggle cardio_train.csv ({raw_info['rows']:,}×{raw_info['columns']})"),
         ("2", "Outlier Audit", f"Clean BP/body anomalies -> {len(df_clean):,} rows"),
         ("3", "Stratified Split", f"80:20 split ({train_meta['train_samples']:,} / {train_meta['test_samples']:,})"),
-        ("4", "5-Fold CV Tuning", "GridSearchCV across LR, RF, XGBoost, KNN & DT"),
+        ("4", "5-Fold CV Tuning", "GridSearchCV across LR, RF, XGBoost, KNN & DNN"),
         ("5", "XAI Layer", "Gini, Permutation & SHAP explanations"),
         ("6", "Streamlit UI", "Interactive 6-page clinical analytics dashboard"),
     ]
@@ -1312,7 +1312,7 @@ def render_about_page(raw_info: Dict[str, Any], df_clean: pd.DataFrame, artifact
                 <div class="cg-card-title">Stack & Evaluated Algorithms</div>
                 <ul style="font-size:0.9rem; line-height:1.6; padding-left:1.1rem; margin-bottom:0;">
                     <li><strong>Core Stack:</strong> Python 3, Pandas, NumPy, Scikit-learn, XGBoost, Joblib, SHAP, Plotly, Streamlit.</li>
-                    <li><strong>Algorithms:</strong> Logistic Regression, Random Forest, XGBoost, K-Nearest Neighbors, Decision Tree.</li>
+                    <li><strong>Algorithms:</strong> Logistic Regression, Random Forest, XGBoost, K-Nearest Neighbors, Deep Neural Network (DNN).</li>
                     <li><strong>Active Champion:</strong> <code>{train_meta['best_model_name']}</code> (selected via 5-fold CV F1, Recall & ROC-AUC).</li>
                     <li><strong>Partitioning:</strong> {train_meta['train_samples']:,} training samples / {train_meta['test_samples']:,} untouched test samples.</li>
                 </ul>

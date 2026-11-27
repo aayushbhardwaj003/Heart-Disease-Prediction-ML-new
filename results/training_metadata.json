@@ -70,7 +70,7 @@
   "test_positive_count": 6788,
   "cv_folds": 5,
   "selection_criterion": "Mean of 5-fold CV (F1-Score, Recall, ROC-AUC) on training partition",
-  "best_model_name": "Decision Tree",
+  "best_model_name": "XGBoost",
   "best_hyperparameters": {
     "Logistic Regression": {
       "C": 5.0,
@@ -94,10 +94,10 @@
       "p": 2,
       "weights": "uniform"
     },
-    "Decision Tree": {
-      "criterion": "entropy",
-      "max_depth": 7,
-      "min_samples_leaf": 50
+    "Deep Neural Network (DNN)": {
+      "alpha": 0.01,
+      "hidden_layer_sizes": "(64, 32)",
+      "learning_rate_init": 0.001
     }
   },
   "model_files": {
@@ -105,6 +105,6 @@
     "Random Forest": "random_forest.pkl",
     "XGBoost": "xgboost.pkl",
     "K-Nearest Neighbors": "knn.pkl",
-    "Decision Tree": "decision_tree.pkl"
+    "Deep Neural Network (DNN)": "dnn.pkl"
   }
 }

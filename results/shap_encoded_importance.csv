@@ -1,16 +1,16 @@
 Encoded_Feature,Label,Base_Feature,Mean_Abs_SHAP
-ap_hi,Systolic BP (mm Hg),ap_hi,0.1933385280108673
-age_years,Age (years),age_years,0.05653759892673251
-cholesterol_3.0,Cholesterol: Well Above Normal,cholesterol,0.03825212312631713
-weight,Weight (kg),weight,0.017285777263120194
-active_1.0,Physical Activity (Active = 1),active,0.008672869760449104
-gluc_3.0,Glucose: Well Above Normal,gluc,0.006033057144886144
-ap_lo,Diastolic BP (mm Hg),ap_lo,0.005512141845028004
-cholesterol_1.0,Cholesterol: Normal,cholesterol,0.005281190740546908
-smoke_1.0,Smoking Status (Yes = 1),smoke,0.0025549621776605504
-gender_2.0,"Gender (Male = 1, Female = 0)",gender,0.002123211374521097
-height,Height (cm),height,0.0019478178381810514
-gluc_1.0,Glucose: Normal,gluc,0.0017065369029893743
-alco_1.0,Alcohol Intake (Yes = 1),alco,0.0003450534828028409
-cholesterol_2.0,Cholesterol: Above Normal,cholesterol,0.0
-gluc_2.0,Glucose: Above Normal,gluc,0.0
+ap_hi,Systolic BP (mm Hg),ap_hi,0.8433626257504027
+age_years,Age (years),age_years,0.27415412861946
+cholesterol_3.0,Cholesterol: Well Above Normal,cholesterol,0.1223084043385461
+weight,Weight (kg),weight,0.10937307703529466
+cholesterol_1.0,Cholesterol: Normal,cholesterol,0.10752227354639521
+ap_lo,Diastolic BP (mm Hg),ap_lo,0.07207052128315392
+active_1.0,Physical Activity (Active = 1),active,0.06463180049477767
+gluc_3.0,Glucose: Well Above Normal,gluc,0.02965567831842539
+smoke_1.0,Smoking Status (Yes = 1),smoke,0.020358445750510632
+alco_1.0,Alcohol Intake (Yes = 1),alco,0.01809767425831524
+gender_2.0,"Gender (Male = 1, Female = 0)",gender,0.017564978207871416
+height,Height (cm),height,0.015508070144339097
+gluc_1.0,Glucose: Normal,gluc,0.010613449716862912
+cholesterol_2.0,Cholesterol: Above Normal,cholesterol,0.008615266755265718
+gluc_2.0,Glucose: Above Normal,gluc,0.005805095296799057

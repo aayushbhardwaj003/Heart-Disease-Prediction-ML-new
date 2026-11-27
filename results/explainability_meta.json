@@ -1,6 +1,6 @@
 {
   "explainer_type": "TreeExplainer",
-  "base_value": 0.5052207664413142,
+  "base_value": -0.02125241607427597,
   "top_rf_features": [
     "Systolic Blood Pressure",
     "Diastolic Blood Pressure",
@@ -10,16 +10,16 @@
   ],
   "top_permutation_features": [
     "Systolic Blood Pressure",
-    "Cholesterol Level",
     "Age",
-    "Diastolic Blood Pressure",
-    "Weight"
+    "Cholesterol Level",
+    "Weight",
+    "Diastolic Blood Pressure"
   ],
   "top_shap_features": [
     "Systolic Blood Pressure",
     "Age",
     "Cholesterol Level",
     "Weight",
-    "Physical Activity"
+    "Diastolic Blood Pressure"
   ]
 }

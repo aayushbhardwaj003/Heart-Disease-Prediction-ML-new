@@ -152,7 +152,7 @@ All five algorithms use identical stratified splits, 5-fold stratified CV (`Stra
 2. **Random Forest Classifier**
 3. **XGBoost Classifier** (`tree_method="hist"`)
 4. **K-Nearest Neighbors (KNN)**
-5. **Decision Tree Classifier**
+5. **Deep Neural Network (DNN)** (`MLPClassifier` multi-layer perceptron with ReLU, Adam, and early stopping)
 
 Model selection uses the 5-fold CV composite average of **F1-Score**, **Recall**, and **ROC-AUC** computed exclusively on the training partition (`n = 54,877`).
 
@@ -164,21 +164,21 @@ Model selection uses the 5-fold CV composite average of **F1-Score**, **Recall**
 
 | Model | CV Accuracy | CV Precision | CV Recall | CV F1-Score | CV Specificity | CV ROC-AUC | Composite |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **Decision Tree** | 0.7314 | 0.7456 | 0.6939 | 0.7188 | 0.7680 | 0.7932 | **0.7353** |
-| **XGBoost** | 0.7344 | 0.7560 | 0.6839 | 0.7181 | 0.7838 | 0.8009 | 0.7343 |
+| **XGBoost** (CV Champion) | **0.7344** | 0.7560 | **0.6839** | **0.7181** | 0.7838 | **0.8009** | **0.7343** |
 | **Random Forest** | 0.7331 | 0.7543 | 0.6832 | 0.7170 | 0.7821 | 0.7998 | 0.7333 |
+| **Deep Neural Network (DNN)** | 0.7332 | **0.7580** | 0.6779 | 0.7154 | 0.7874 | 0.7999 | 0.7310 |
 | **K-Nearest Neighbors** | 0.7263 | 0.7449 | 0.6795 | 0.7107 | 0.7721 | 0.7872 | 0.7258 |
-| **Logistic Regression** | 0.7280 | 0.7553 | 0.6661 | 0.7079 | 0.7886 | 0.7917 | 0.7219 |
+| **Logistic Regression** | 0.7280 | 0.7553 | 0.6661 | 0.7079 | **0.7886** | 0.7917 | 0.7219 |
 
 ### Untouched Test Set Leaderboard ($n = 13{,}720$)
 
 | Model | Accuracy | Precision | Recall (Sensitivity) | F1-Score | Specificity | ROC-AUC |
 |---|---:|---:|---:|---:|---:|---:|
-| **Decision Tree** (CV Champion) | 0.7319 | 0.7424 | 0.7014 | 0.7213 | 0.7617 | 0.7973 |
-| **XGBoost** | **0.7363** | **0.7577** | 0.6865 | 0.7204 | 0.7851 | **0.8052** |
-| **Random Forest** | 0.7359 | 0.7549 | 0.6905 | 0.7212 | 0.7804 | 0.8039 |
+| **XGBoost** (Selected Model) | **0.7363** | 0.7577 | 0.6865 | 0.7204 | 0.7851 | **0.8052** |
+| **Random Forest** | 0.7359 | 0.7549 | **0.6905** | **0.7212** | 0.7804 | 0.8039 |
+| **Deep Neural Network (DNN)** | 0.7356 | **0.7647** | 0.6724 | 0.7156 | **0.7975** | 0.8024 |
 | **K-Nearest Neighbors** | 0.7284 | 0.7455 | 0.6846 | 0.7138 | 0.7712 | 0.7901 |
-| **Logistic Regression** | 0.7289 | 0.7562 | 0.6671 | 0.7088 | **0.7894** | 0.7922 |
+| **Logistic Regression** | 0.7289 | 0.7562 | 0.6671 | 0.7088 | 0.7894 | 0.7922 |
 
 - **Top Predictive Indicators (`TreeExplainer` SHAP & Permutation Importance):** `Systolic Blood Pressure (ap_hi)`, `Age`, `Cholesterol Level`, `Weight`, and `Diastolic Blood Pressure (ap_lo)`.
 
